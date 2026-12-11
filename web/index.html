@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tumeric Sprite</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/timeline.css">
+<link rel="stylesheet" href="css/dialogs.css">
+<link rel="stylesheet" href="css/edit-ops.css">
+<link rel="stylesheet" href="css/propose.css">
+<link rel="stylesheet" href="css/reference.css">
+<link rel="stylesheet" href="css/variants.css">
+<link rel="stylesheet" href="css/godot.css">
+</head>
+<body>
+<header id="topbar" class="topbar"></header>
+<div id="tool-options" class="tool-options" aria-label="Tool options"></div>
+
+<main class="workspace">
+  <nav id="toolbar" class="toolbar" aria-label="Tools"></nav>
+  <section id="canvas-area" class="canvas-area" aria-label="Canvas"></section>
+  <aside id="side" class="side">
+    <section id="palette-panel" class="panel"></section>
+    <section id="preview-panel" class="panel"></section>
+  </aside>
+  <section id="timeline" class="timeline" aria-label="Timeline"></section>
+</main>
+
+<footer id="statusbar" class="statusbar"></footer>
+
+<!-- Overlays: menus and popovers go in #popup-root (ui/popup.js); modal dialogs in
+     #dialog-root (a visible child of it suspends the global shortcuts). -->
+<div id="popup-root"></div>
+<div id="dialog-root"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

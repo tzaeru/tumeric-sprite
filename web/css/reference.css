@@ -1,0 +1,56 @@
+/* Scale reference (ui/reference.js): the chip over the canvas and the "Compare with another sprite" picker.
+   The room overlay's chip (ui/room-overlay.js) looks the same, at the bottom. */
+
+/* 28 px tall, 4 px from the top: inside the 32 px the view leaves around the art at fit zoom. */
+.ref-chip, .room-chip {
+  position: absolute; top: 4px; left: 4px; z-index: 4;
+  display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 8px); height: 28px; box-sizing: border-box;
+  padding: 1px 1px 1px 8px; border-radius: 7px;
+  background: rgba(36, 35, 41, .94); border: 1px solid #4c4a58;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  font-size: 12.5px;
+}
+.room-chip { top: auto; bottom: 4px; }
+.ref-icon, .room-icon { display: inline-flex; flex: none; color: var(--accent); }
+.ref-icon svg, .room-icon svg { width: 16px; height: 16px; }
+.ref-label, .room-label { flex: none; margin-right: -2px; }
+.ref-chip button, .ref-chip select, .room-chip button, .room-chip select { height: 24px; }
+.room-name { padding: 0 6px; color: var(--text); font-weight: 600; white-space: nowrap; }
+.room-pick { max-width: 160px; padding: 1px 6px; font-size: 12px; }
+.room-skipped { flex: none; color: var(--warn); font-size: 12px; white-space: nowrap; cursor: help; }
+.ref-name {
+  display: block; max-width: 180px; padding: 0 6px;
+  overflow: hidden; text-overflow: ellipsis;
+  color: var(--text); font-weight: 600;
+}
+.ref-anim { max-width: 150px; padding: 1px 6px; font-size: 12px; }
+.ref-grip, .room-grip {
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  height: 24px; padding: 0 8px; border-radius: var(--radius);
+  border: 1px dashed #5a5866; color: var(--text-2);
+  font: 11.5px var(--mono); cursor: grab; touch-action: none; user-select: none;
+}
+.ref-grip svg, .room-grip svg { width: 14px; height: 14px; }
+.ref-grip:hover, .room-grip:hover { border-color: var(--accent); color: var(--text); }
+.ref-grip:focus, .room-grip:focus { outline: 2px solid var(--focus); outline-offset: 1px; border-color: transparent; color: var(--text); }
+.ref-chip.dragging .ref-grip, .room-chip.dragging .room-grip { cursor: grabbing; background: var(--accent-soft); border-color: var(--accent); }
+.ref-pos, .room-pos { min-width: 52px; }
+.ref-mode { flex: none; }
+.ref-mode .seg-btn { height: 22px; }
+.ref-opacity { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.ref-opacity input { width: 72px; }
+.ref-opacity-value { font: 11.5px var(--mono); min-width: 34px; color: var(--text-2); }
+.ref-fit { height: 24px; padding: 0 8px; gap: 5px; white-space: nowrap; }
+.ref-close, .room-close { width: 24px; }
+.ref-close svg, .room-close svg { width: 13px; height: 13px; }
+
+/* picker */
+.rf-intro { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.rf-row.current { border-color: rgba(224, 164, 88, .35); }
+/* Smaller previews than in Open: the bare file icon, then the picture on a checker. */
+.rf-thumb { width: 16px; height: 16px; background: none; border-radius: 3px; }
+.rf-thumb > svg { width: 16px; height: 16px; }
+.rf-thumb.loaded { width: 44px; height: 28px; background: var(--checker) 50% / 8px 8px; }
+.rf-thumb img { background: none; box-shadow: none; }
+.rf-shown { color: var(--accent); background: var(--accent-soft); border-color: rgba(224, 164, 88, .35); }

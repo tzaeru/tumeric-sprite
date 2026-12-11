@@ -1,0 +1,264 @@
+GIMP Palette
+Name: Adventure Pixel 256
+Columns: 5
+#
+# 256-color palette for pixel art
+# Layout: groups of 5 (Bright, Light, Pivot, Shade, Deep)
+# Set palette width to 5 columns in Aseprite for best viewing
+#
+255 235 185     Candle Glow Bright
+255 229 167     Candle Glow Light
+255 225 155     Candle Glow
+215 189 132     Candle Glow Shade
+150 132  95     Candle Glow Deep
+245 232 205     Parchment Bright
+242 225 193     Parchment Light
+240 220 185     Parchment
+202 185 157     Parchment Shade
+141 129 112     Parchment Deep
+242 215 189     Fair Skin Bright
+238 203 171     Fair Skin Light
+235 195 160     Fair Skin
+198 164 136     Fair Skin Shade
+138 114  98     Fair Skin Deep
+226 193 159     Warm Skin Bright
+216 173 133     Warm Skin Light
+210 160 115     Warm Skin
+177 135  99     Warm Skin Shade
+124  94  72     Warm Skin Deep
+203 167 137     Tanned Hide Bright
+186 139 103     Tanned Hide Light
+175 120  80     Tanned Hide
+148 101  69     Tanned Hide Shade
+104  71  51     Tanned Hide Deep
+252 237 140     Sunbeam Bright
+251 232 107     Sunbeam Light
+250 228  85     Sunbeam
+211 192  73     Sunbeam Shade
+147 134  54     Sunbeam Deep
+242 212 117     Treasure Gold Bright
+238 199  77     Treasure Gold Light
+235 190  50     Treasure Gold
+198 160  44     Treasure Gold Shade
+138 111  34     Treasure Gold Deep
+216 193 114     Aged Gold Bright
+203 173  73     Aged Gold Light
+195 160  45     Aged Gold
+165 135  40     Aged Gold Shade
+115  94  31     Aged Gold Deep
+231 189 118     Warm Amber Bright
+223 169  79     Warm Amber Light
+218 155  52     Warm Amber
+184 131  46     Warm Amber Shade
+129  91  35     Warm Amber Deep
+219 163 112     Sunset Orange Bright
+208 134  70     Sunset Orange Light
+200 115  42     Sunset Orange
+169  97  37     Sunset Orange Shade
+118  68  29     Sunset Orange Deep
+205 146 109     Burnt Sienna Bright
+189 111  67     Burnt Sienna Light
+178  88  38     Burnt Sienna
+150  74  34     Burnt Sienna Shade
+105  52  27     Burnt Sienna Deep
+214 120 109     Scarlet Bright
+201  77  67     Scarlet Light
+192  48  38     Scarlet
+162  41  34     Scarlet Shade
+113  29  27     Scarlet Deep
+188 109 106     Crimson Bright
+166  63  61     Crimson Light
+152  32  32     Crimson
+128  27  29     Crimson Shade
+ 90  20  24     Crimson Deep
+159 104 106     Burgundy Bright
+129  56  61     Burgundy Light
+108  24  32     Burgundy
+ 92  21  29     Burgundy Shade
+ 65  15  24     Burgundy Deep
+208 152 151     Dusty Rose Bright
+192 120 122     Dusty Rose Light
+182  98 102     Dusty Rose
+154  83  88     Dusty Rose Shade
+108  58  64     Dusty Rose Deep
+188 142 161     Mauve Bright
+166 106 135     Mauve Light
+152  82 118     Mauve
+128  69 101     Mauve Shade
+ 90  49  73     Mauve Deep
+214 194 158     Sandy Tan Bright
+201 175 130     Sandy Tan Light
+192 162 112     Sandy Tan
+162 137  96     Sandy Tan Shade
+113  95  70     Sandy Tan Deep
+198 168 132     Light Oak Bright
+180 140  96     Light Oak Light
+168 122  72     Light Oak
+142 103  62     Light Oak Shade
+100  72  47     Light Oak Deep
+175 146 116     Tavern Wood Bright
+149 111  75     Tavern Wood Light
+132  88  48     Tavern Wood
+112  74  42     Tavern Wood Shade
+ 79  52  33     Tavern Wood Deep
+149 126 106     Dark Timber Bright
+115  85  61     Dark Timber Light
+ 92  58  32     Dark Timber
+ 78  49  29     Dark Timber Shade
+ 55  35  24     Dark Timber Deep
+130 113  99     Rich Earth Bright
+ 89  68  53     Rich Earth Light
+ 62  38  22     Rich Earth
+ 53  32  20     Rich Earth Shade
+ 38  23  18     Rich Earth Deep
+195 187 135     Dry Grass Bright
+175 166 101     Dry Grass Light
+162 152  78     Dry Grass
+137 128  67     Dry Grass Shade
+ 96  89  50     Dry Grass Deep
+159 165 118     Olive Grove Bright
+129 137  79     Olive Grove Light
+108 118  52     Olive Grove
+ 92 100  46     Olive Grove Shade
+ 65  70  35     Olive Grove Deep
+149 207 129     Spring Green Bright
+115 192  92     Spring Green Light
+ 92 182  68     Spring Green
+ 78 153  59     Spring Green Shade
+ 55 107  44     Spring Green Deep
+127 187 118     Tropical Leaf Bright
+ 86 166  79     Tropical Leaf Light
+ 58 152  52     Tropical Leaf
+ 50 128  46     Tropical Leaf Shade
+ 36  89  35     Tropical Leaf Deep
+114 161 112     Forest Canopy Bright
+ 68 132  70     Forest Canopy Light
+ 38 112  42     Forest Canopy
+ 33  95  37     Forest Canopy Shade
+ 24  66  29     Forest Canopy Deep
+104 139 106     Deep Jungle Bright
+ 55 102  61     Deep Jungle Light
+ 22  78  32     Deep Jungle
+ 19  66  29     Deep Jungle Shade
+ 15  46  24     Deep Jungle Deep
+123 142 109     Swamp Moss Bright
+ 80 106  67     Swamp Moss Light
+ 52  82  38     Swamp Moss
+ 44  69  34     Swamp Moss Shade
+ 32  49  27     Swamp Moss Deep
+120 217 203     Bright Lagoon Bright
+ 77 206 190     Bright Lagoon Light
+ 48 198 182     Bright Lagoon
+ 41 167 155     Bright Lagoon Shade
+ 30 116 111     Bright Lagoon Deep
+114 191 184     Caribbean Sea Bright
+ 68 171 165     Caribbean Sea Light
+ 38 158 152     Caribbean Sea
+ 33 133 130     Caribbean Sea Shade
+ 24  93  93     Caribbean Sea Deep
+107 161 161     Deep Reef Bright
+ 60 132 135     Deep Reef Light
+ 28 112 118     Deep Reef
+ 24  95 101     Deep Reef Shade
+ 18  66  73     Deep Reef Deep
+169 207 236     Clear Sky Bright
+141 192 233     Clear Sky Light
+122 182 232     Clear Sky
+103 153 197     Clear Sky Shade
+ 73 107 140     Clear Sky Deep
+136 178 220     Daylight Blue Bright
+ 98 154 213     Daylight Blue Light
+ 72 138 208     Daylight Blue
+ 61 116 177     Daylight Blue Shade
+ 44  81 126     Daylight Blue Deep
+117 148 194     Ocean Blue Bright
+ 72 115 178     Ocean Blue Light
+ 42  92 168     Ocean Blue
+ 36  78 143     Ocean Blue Shade
+ 26  55 102     Ocean Blue Deep
+107 126 168     Deep Water Bright
+ 60  85 144     Deep Water Light
+ 28  58 128     Deep Water
+ 24  49 109     Deep Water Shade
+ 18  35  79     Deep Water Deep
+195 178 213     Lavender Bright
+175 154 204     Lavender Light
+162 138 198     Lavender
+137 116 168     Lavender Shade
+ 96  81 120     Lavender Deep
+169 139 196     Mystic Purple Bright
+141 102 182     Mystic Purple Light
+122  78 172     Mystic Purple
+103  66 146     Mystic Purple Shade
+ 73  46 105     Mystic Purple Deep
+143 116 174     Wizard Violet Bright
+106  72 153     Wizard Violet Light
+ 82  42 138     Wizard Violet
+ 70  36 118     Wizard Violet Shade
+ 50  26  85     Wizard Violet Deep
+123 104 148     Dark Arcane Bright
+ 80  56 118     Dark Arcane Light
+ 52  24  98     Dark Arcane
+ 44  21  84     Dark Arcane Shade
+ 32  15  62     Dark Arcane Deep
+110  98 129     Shadow Magic Bright
+ 63  47  92     Shadow Magic Light
+ 32  14  68     Shadow Magic
+ 28  12  59     Shadow Magic Shade
+ 21   9  44     Shadow Magic Deep
+192 129 168     Enchanted Rose Bright
+172  89 144     Enchanted Rose Light
+158  62 128     Enchanted Rose
+134  53 109     Enchanted Rose Shade
+ 94  37  79     Enchanted Rose Deep
+214 209 200     Warm Mist Bright
+201 195 187     Warm Mist Light
+192 185 178     Warm Mist
+162 156 151     Warm Mist Shade
+113 109 108     Warm Mist Deep
+192 186 176     Sandstone Bright
+172 164 154     Sandstone Light
+158 150 140     Sandstone
+134 126 120     Sandstone Shade
+ 94  88  86     Sandstone Deep
+169 161 153     Warm Stone Bright
+141 132 124     Warm Stone Light
+122 112 105     Warm Stone
+103  95  90     Warm Stone Shade
+ 73  66  66     Warm Stone Deep
+198 200 203     Cool Fog Bright
+180 183 190     Cool Fog Light
+168 172 182     Cool Fog
+142 145 155     Cool Fog Shade
+100 101 111     Cool Fog Deep
+159 161 164     Iron Grey Bright
+129 132 139     Iron Grey Light
+108 112 122     Iron Grey
+ 92  95 104     Iron Grey Shade
+ 65  66  76     Iron Grey Deep
+136 137 140     Slate Bright
+ 98 100 107     Slate Light
+ 72  75  85     Slate
+ 61  63  73     Slate Shade
+ 44  45  54     Slate Deep
+114 111 118     Twilight Bright
+ 68  66  79     Twilight Light
+ 38  35  52     Twilight
+ 33  30  46     Twilight Shade
+ 24  22  35     Twilight Deep
+104 100 106     Deep Shadow Bright
+ 55  51  61     Deep Shadow Light
+ 22  18  32     Deep Shadow
+ 19  16  29     Deep Shadow Shade
+ 15  12  24     Deep Shadow Deep
+ 96  94  95     Abyss Bright
+ 44  42  48     Abyss Light
+ 10   8  16     Abyss
+  9   7  15     Abyss Shade
+  8   6  14     Abyss Deep
+255 255 255     True White
+  0   0   0     True Black
+255   0   0     True Red
+  0 255   0     True Green
+  0   0 255     True Blue
+128 128 128     True Grey

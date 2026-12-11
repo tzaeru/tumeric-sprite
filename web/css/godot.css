@@ -1,0 +1,62 @@
+/* What an export means for Godot (ui/godot-report.js): in the save details popover and the
+   Export dialog. Also the room picker (ui/dialog-room.js). */
+
+.gr-problems, .gr-edited { display: flex; flex-direction: column; gap: 5px; margin: 2px 0 8px; }
+.gr-head { display: flex; align-items: center; gap: 7px; color: var(--warn); }
+.gr-icon { width: 15px; height: 15px; flex: none; display: inline-flex; }
+.gr-icon svg { width: 15px; height: 15px; }
+.gr-icon.ok { color: var(--ok); }
+.gr-list { margin: 0; padding: 0 0 0 22px; display: flex; flex-direction: column; gap: 4px; color: var(--text); }
+.gr-list li { font-size: 12.5px; line-height: 1.4; }
+.gr-edited .gr-list { list-style: none; padding-left: 22px; }
+.gr-edited .gr-list li { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.gr-fix { margin: 2px 0 0 22px; font-size: 12px; color: var(--text-2); }
+.gr-list code, .gr-fix code { font-size: 11.5px; }
+button.gr-regen, button.gr-delete, button.sp-add-room { height: 24px; padding: 0 9px; font-size: 12px; flex: none; }
+button.busy { cursor: progress; }
+
+.gr-stale { margin: 10px 0 2px; border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--well); }
+.gr-stale summary { padding: 6px 10px; cursor: pointer; font-size: 12.5px; color: var(--text-2); }
+.gr-stale summary:hover { color: var(--text); }
+.gr-stale-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 10px 9px; font-size: 12px; }
+.gr-stale-body p { margin: 0; }
+.gr-files { margin: 0; padding: 0; list-style: none; width: 100%; }
+.gr-files li { font: 12px/1.6 var(--mono); word-break: break-all; }
+.gr-why { font-family: system-ui, sans-serif; color: var(--warn); word-break: normal; overflow-wrap: anywhere; }
+.gr-done { display: flex; align-items: center; gap: 6px; color: #b8d8a6; }
+
+.gr-usage { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.gr-usage li { display: flex; gap: 10px; align-items: baseline; font-size: 12.5px; }
+.gr-where { font: 12px var(--mono); color: var(--code); word-break: break-all; }
+.gr-what { font-size: 12px; white-space: nowrap; }
+.gr-unused { margin: 0; font-size: 12.5px; }
+
+.sp-room { margin-top: 10px; }
+
+/* Export dialog */
+.ex-front-list { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.ex-front-note { margin: 0 0 4px; }
+.ex-front-note code { font-size: 11.5px; }
+.ex-room { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.ex-room[hidden] { display: none; }
+.ex-usage { display: flex; flex-direction: column; gap: 6px; }
+.ex-usage p { margin: 0; }
+.ex-result.warn { color: var(--text); }
+.ex-wrote { display: flex; gap: 6px; align-items: center; margin: 0; }
+
+/* Room picker */
+.rm-what { margin: 0; font-size: 13px; color: var(--text-2); }
+.rm-what code { font-size: 12px; }
+.rm-list { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; padding: 6px;
+  background: var(--well); border: 1px solid var(--border-soft); border-radius: 8px; }
+.rm-list > p { margin: 6px; font-size: 12.5px; }
+.rm-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius); cursor: pointer; }
+.rm-row:hover { background: var(--panel-2); }
+.rm-row.done { opacity: .55; cursor: default; }
+.rm-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.rm-name { font-weight: 600; }
+.rm-path { font: 11.5px var(--mono); color: var(--muted); }
+.rm-state { font-size: 12px; color: var(--muted); text-align: right; }
+.rm-note { margin: 0; }
+.rm-result p { margin: 0; display: flex; gap: 6px; align-items: center; }
+.rm-result p + p { margin-top: 4px; font-size: 12px; }

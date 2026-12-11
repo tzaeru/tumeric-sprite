@@ -1,0 +1,195 @@
+/* Side panels: palette (#palette-panel) and animation preview (#preview-panel). On low windows
+   (down to 1280x800) the swatches get shorter and the paddings tighter, so the preview keeps a
+   useful size under the palette. */
+
+/* ---------- palette ---------- */
+.palette-panel { padding: 10px 12px 12px; }
+.pp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pp-head h2 { margin: 0; flex: none; }
+.pp-search { flex: 1; min-width: 0; height: 26px; padding: 3px 8px; font-size: 12px; }
+
+.pp-colors { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pp-pair { position: relative; width: 42px; height: 36px; flex: none; }
+.pp-big {
+  position: absolute; width: 27px; height: 27px; border-radius: 5px;
+  border: 1px solid rgba(0, 0, 0, .6); box-shadow: 0 0 0 1px rgba(255, 255, 255, .14);
+}
+.pp-primary { left: 0; top: 0; z-index: 1; }
+.pp-secondary { right: 0; bottom: 0; }
+.pp-big.transparent, .sw.transparent { background: var(--checker) 50% / 8px 8px; }
+.pp-names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pp-name-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.pp-tag { color: var(--muted); font-size: 11px; width: 62px; flex: none; }
+.pp-cname { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-btns { display: flex; flex-direction: column; gap: 3px; }
+.pp-btns .icon-btn { width: 24px; height: 22px; }
+.pp-btns svg { width: 14px; height: 14px; }
+
+/* --pp-cols: the swatches in a full row (two ramps; ui/palette-panel.js sets it). The row of
+   loose colors above the ramps wraps when the palette has more of them than a row holds. A
+   palette without ramps (.plain) is a grid of equal swatches, its last row not stretched. */
+.pp-grid { display: flex; flex-direction: column; gap: 1px; }
+.pp-row { display: flex; gap: 6px; }
+.pp-special { margin-bottom: 5px; gap: 1px; flex-wrap: wrap; }
+.pp-special .sw { flex: 0 0 calc((100% - 6px) / var(--pp-cols, 10) - .9px); }
+.pp-ramp { display: flex; flex: 1; gap: 1px; }
+.pp-ramp .sw { flex: 1; }
+.pp-grid.plain .pp-special .sw, .pp-grid.plain .pp-ramp .sw { flex: 0 0 calc((100% + 1px) / var(--pp-cols, 10) - 1px); }
+.sw {
+  position: relative; height: var(--sw-h, 14px); cursor: pointer;
+  border-radius: 1px;
+}
+/* very dark colors: a faint edge so they do not melt into the panel */
+.sw.dark { box-shadow: inset 0 0 0 1px rgba(236, 231, 223, .16); }
+.pp-ramp .sw:first-child { border-radius: 3px 1px 1px 3px; }
+.pp-ramp .sw:last-child { border-radius: 1px 3px 3px 1px; }
+.sw:hover { z-index: 2; box-shadow: 0 0 0 1px var(--bg), 0 0 0 2px rgba(236, 231, 223, .75); }
+.sw.is-primary, .sw.is-secondary { z-index: 3; }
+.sw.is-primary { box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px #fff; }
+.sw.is-secondary { box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px var(--focus); }
+.sw.is-primary.is-secondary { box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px #fff, 0 0 0 5px var(--focus); }
+.sw.is-primary::after, .sw.is-secondary::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7);
+}
+.sw.is-secondary::after { background: var(--focus); }
+.pp-grid.searching .sw.dim { opacity: .14; }
+.pp-grid.searching .sw:not(.dim) { box-shadow: 0 0 0 1px rgba(236, 231, 223, .35); }
+.pp-grid.searching .sw.is-primary:not(.dim) { box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px #fff; }
+
+.pp-info {
+  height: 18px; margin-top: 5px; display: flex; align-items: center; gap: 8px;
+  font-size: 12px; white-space: nowrap; overflow: hidden;
+}
+/* the name wins the space; then the hex; the ramp gets what is left */
+.pp-info-name { flex: 0 1 auto; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.pp-info-hex { flex: none; font: 11px var(--mono); color: var(--muted); }
+.pp-info-ramp { flex: 0 100 auto; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+
+.pp-used { margin-top: 5px; border-top: 1px solid var(--border-soft); padding-top: 7px; }
+.pp-used-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.pp-used-count { color: var(--text); letter-spacing: 0; margin-left: 2px; }
+.pp-used-more { font-size: 11px; }
+.pp-spacer { flex: 1; }
+.pp-scope .seg-btn { height: 20px; font-size: 11px; }
+/* exactly two rows (14 px swatches, 3 px gaps, 3 px padding); "Show all" lifts the limit.
+   The two rows are reserved even while fewer colors are used: the strip fills in a moment after
+   a sprite opens, and growing then would shift the preview under the pointer. */
+.pp-used-strip {
+  display: flex; flex-wrap: wrap; gap: 3px; align-content: flex-start;
+  min-height: 37px; max-height: 37px; overflow-y: auto; padding: 3px;
+  scrollbar-gutter: stable;
+}
+.pp-used-strip.all { max-height: none; overflow-y: visible; }
+.pp-used-strip .sw { width: 14px; height: 14px; flex: none; border-radius: 3px; }
+.pp-used-strip .sw.off { outline: 1px dashed var(--warn); outline-offset: 1px; }
+.pp-more, .pp-none { font-size: 11px; align-self: center; }
+
+/* ---------- preview ---------- */
+.pv-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.pv-root .pv-head h2 { margin: 0; }
+.pv-controls { display: flex; gap: 6px; margin-bottom: 8px; }
+.pv-anim { flex: 1; min-width: 0; height: 28px; padding: 2px 6px; }
+.pv-scale .seg-btn { min-width: 27px; padding: 0 6px; }
+.pv-bg .seg-btn { width: 26px; height: 22px; }
+.pv-bg-sw { display: block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, .45); }
+.pv-bg-sw.checker { background: var(--checker) 50% / 6px 6px; }
+.pv-bg-sw.dark { background: var(--pv-dark, #0b0a10); }
+.pv-bg-sw.light { background: var(--pv-light, #efe9dd); }
+/* the picture's box: whatever height the side column has left (preview.js sizes the canvas) */
+.pv-fill { flex: 1 1 0; min-height: 100px; display: flex; flex-direction: column; overflow: hidden; }
+.pv-stage {
+  flex: none;
+  border-radius: 6px; overflow: hidden;
+  border: 1px solid var(--border); background: #2a2a2d;
+  cursor: pointer;
+}
+.pv-canvas { display: block; width: 100%; }
+.pv-caption {
+  flex: none;
+  margin-top: 6px; font-size: 11px; line-height: 15px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---------- low windows ---------- */
+@media (max-height: 940px) {
+  #side { --sw-h: 11px; }
+}
+@media (max-height: 860px) {
+  #side { --sw-h: 9px; }
+  #side .panel { padding: 8px 12px 10px; }
+  #side .panel h2 { margin-bottom: 6px; }
+  .pp-head, .pp-colors { margin-bottom: 6px; }
+  .pp-pair { height: 32px; }
+  .pp-big { width: 24px; height: 24px; }
+  .pp-used { padding-top: 5px; }
+  .pv-head, .pv-controls { margin-bottom: 6px; }
+}
+@media (max-height: 760px) {
+  #side { --sw-h: 7px; }
+  .pp-special { margin-bottom: 3px; }
+}
+
+/* ---------- start panel (ui/start.js) ----------
+   A card over the canvas area when the editor opens without a file. Only the card takes the
+   pointer: presses around it reach the canvas (and close the panel). */
+.start-panel {
+  position: absolute; inset: 0; z-index: 6; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.st-card {
+  pointer-events: auto;
+  width: min(560px, 100%); max-height: 100%; overflow: auto;
+  padding: 16px 18px 14px; border-radius: 12px;
+  background: rgba(36, 35, 41, .97); border: 1px solid #4c4a58;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .45);
+  animation: tq-fade .15s ease-out;
+}
+.start-panel.busy .st-card { opacity: .7; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .st-card { animation: none; } }
+.st-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.st-title { margin: 0; flex: 1; font-size: 15px; font-weight: 600; letter-spacing: .01em; }
+.st-close { width: 26px; height: 26px; flex: none; }
+.st-close svg { width: 13px; height: 13px; }
+.st-label { margin: 14px 0 6px; }
+.st-cont + .st-label { margin-top: 14px; }
+
+/* Continue: the newest recent file, big. */
+.st-continue {
+  width: 100%; height: auto; justify-content: flex-start; gap: 12px; padding: 8px 12px 8px 8px;
+  border-color: #6b5434; background: rgba(224, 164, 88, .07); text-align: left;
+}
+.st-continue:hover:not(:disabled) { background: rgba(224, 164, 88, .13); }
+.st-kicker { font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.st-go { margin-left: auto; color: var(--accent); display: inline-flex; }
+.st-go svg { width: 18px; height: 18px; }
+
+/* New: four big buttons that open the New dialog with that size. */
+.st-new-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.st-new {
+  height: auto; min-height: 58px; padding: 9px 10px; flex-direction: column; align-items: flex-start; gap: 3px;
+  text-align: left; white-space: normal;
+}
+.st-new-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.st-plus { display: inline-flex; color: var(--accent); }
+.st-plus svg { width: 13px; height: 13px; }
+.st-new-size { font: 11.5px var(--mono); color: var(--muted); padding-left: 19px; }
+
+/* Recent files with a preview each. */
+.st-recent-list { display: flex; flex-direction: column; gap: 2px; }
+.st-file {
+  width: 100%; height: 42px; justify-content: flex-start; gap: 10px; padding: 0 8px 0 4px;
+  background: transparent; border-color: transparent; text-align: left;
+}
+.st-file:hover:not(:disabled), .st-file:focus-visible { background: var(--panel-2); border-color: var(--border); }
+.st-thumb.big { width: 72px; height: 52px; }
+.st-thumb.small { width: 40px; height: 30px; }
+.st-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.st-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.st-where { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.st-error { margin-top: 10px; }
+.st-foot { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
+.st-open { gap: 6px; }
+.st-blank { align-self: center; }
+.st-docs { margin-left: auto; align-self: center; }

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tumeric Sprite tests</title>
+<style>
+  body { margin: 0; padding: 20px 28px; background: #1b1a1f; color: #ece7df; font: 13px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 16px; margin: 0 0 12px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: #9a958c; margin: 18px 0 6px; }
+  .pass { color: #a8d48f; }
+  .fail { color: #d9655a; }
+  .summary { font-weight: 700; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Tumeric Sprite — unit tests</h1>
+<script type="module">
+  import { run } from './js/tests/runner.js';
+  import './js/tests/test-pixels.js';
+  import './js/tests/test-palette.js';
+  import './js/tests/test-doc.js';
+  import './js/tests/test-codec.js';
+  import './js/tests/test-history.js';
+  import './js/tests/test-selection.js';
+  import './js/tests/test-tools.js';
+  import './js/tests/test-files.js';
+  import './js/tests/test-project.js';
+  import './js/tests/test-frames.js';
+  import './js/tests/test-ui-fixes.js';
+  import './js/tests/test-edit-ops.js';
+  import './js/tests/test-fuzz.js';
+  import './js/tests/test-reference.js';
+  import './js/tests/test-app-ux.js';
+  import './js/tests/test-proposal.js';
+  import './js/tests/test-propose-fill.js';
+  import './js/tests/test-propose.js';
+  import './js/tests/test-variants.js';
+  import './js/tests/test-moods.js';
+  run(document.body).catch((e) => {
+    window.__testResults = { passed: 0, failed: 1, failures: [{ name: 'runner', message: String(e) }] };
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,279 @@
+/* The documentation page (documentation/index.html): the editor's colors and fonts (the tokens
+   below are copied from ../style.css, which cannot be loaded here: it lays out the editor's
+   body), a sticky table of contents that becomes a drop-down bar on narrow windows, screenshots,
+   notes on what only some projects have, the two inline SVG diagrams and the keys table built by
+   docs.js. */
+
+:root {
+  color-scheme: dark;
+  --bg: #1b1a1f;
+  --panel: #242329;
+  --panel-2: #2c2b33;
+  --panel-3: #33323b;
+  --well: #1f1e24;
+  --border: #3a3945;
+  --border-soft: #2f2e37;
+  --text: #ece7df;
+  --text-2: #cfc9bf;
+  --muted: #9a958c;
+  --faint: #6f6b66;
+  --code: #e9d7bd;
+  --accent: #e0a458;
+  --accent-soft: rgba(224, 164, 88, 0.16);
+  --focus: #6ca0dc;
+  --ok: #7fb069;
+  --radius: 6px;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
+
+  --toc-w: 220px;
+  --measure: 46rem;
+  --gutter: 28px;
+}
+
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #4a4955 transparent; }
+html { scroll-padding-top: 20px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text-2);
+  font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+a { color: #9cc2ef; text-underline-offset: 2px; }
+a:hover { color: #c0d8f5; }
+b, strong, h1, h2, h3, h4, dt { color: var(--text); }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 14px; font-weight: 650; letter-spacing: .005em; }
+h2 { font-size: 21px; line-height: 1.3; margin: 56px 0 14px; padding-top: 18px; border-top: 1px solid var(--border); font-weight: 650; }
+h3 { font-size: 17px; margin: 40px 0 10px; font-weight: 650; }
+h4 { font-size: 15px; margin: 28px 0 8px; font-weight: 650; }
+p, ul, ol, dl, pre, table, figure { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+li > ul { margin: 6px 0 0; }
+i { color: var(--text); font-style: normal; }  /* UI names: buttons, menus, options */
+
+code, pre {
+  font: 13px/1.5 var(--mono); color: var(--code);
+}
+code { background: rgba(255, 255, 255, .05); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+pre {
+  padding: 12px 14px; overflow-x: auto;
+  background: var(--well); border: 1px solid var(--border-soft); border-radius: var(--radius);
+}
+pre code { background: none; padding: 0; white-space: pre; }
+kbd {
+  display: inline-block;
+  font: 12px/1.3 var(--mono); color: var(--text);
+  background: var(--panel-2); border: 1px solid var(--border); border-bottom-width: 2px;
+  border-radius: 4px; padding: 0 5px; white-space: nowrap;
+}
+.muted { color: var(--muted); }
+
+/* ---------- masthead ---------- */
+.masthead {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px var(--gutter);
+  background: var(--panel); border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: baseline; gap: 6px; }
+.brand-mark {
+  width: 12px; height: 12px; align-self: center; margin-right: 4px;
+  background: var(--accent); box-shadow: 4px 4px 0 -1px #a8733a; border-radius: 2px;
+}
+.brand-name { font-weight: 700; font-size: 15px; color: var(--text); }
+.brand-sub { color: var(--muted); font-size: 15px; }
+.masthead-title { padding-left: 14px; border-left: 1px solid var(--border); color: var(--text); font-weight: 500; }
+
+/* ---------- layout and table of contents ---------- */
+.layout {
+  display: grid; grid-template-columns: var(--toc-w) minmax(0, 1fr); gap: 48px;
+  max-width: 1160px; margin: 0 auto; padding: 0 var(--gutter);
+}
+main { max-width: var(--measure); min-width: 0; padding: 32px 0 120px; }
+
+.toc {
+  position: sticky; top: 0; align-self: start;
+  max-height: 100vh; overflow-y: auto; padding: 32px 0 24px;
+  font-size: 13.5px;
+}
+.toc summary { display: none; }
+.toc ol { list-style: none; margin: 0; padding: 0; }
+.toc ol ol { margin: 2px 0 6px; padding-left: 12px; border-left: 1px solid var(--border-soft); }
+.toc li { margin: 0; }
+.toc a {
+  display: block; padding: 3px 10px; border-radius: 5px;
+  color: var(--muted); text-decoration: none; line-height: 1.4;
+}
+.toc a:hover { color: var(--text); background: var(--panel-2); }
+.toc a[aria-current="true"] { color: var(--accent); background: var(--accent-soft); }
+
+/* Narrow windows: the contents become a bar at the top that drops down. */
+@media (max-width: 900px) {
+  :root { --gutter: 16px; }
+  html { scroll-padding-top: 58px; }
+  .layout { display: block; }
+  main { padding-top: 22px; }
+  .toc {
+    z-index: 10; max-height: none; overflow: visible;
+    margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter);
+    background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .toc summary {
+    display: flex; align-items: center; gap: 10px; height: 44px;
+    cursor: pointer; list-style: none; color: var(--text); font-weight: 600;
+  }
+  .toc summary::-webkit-details-marker { display: none; }
+  .toc summary::before {
+    content: ""; width: 7px; height: 7px; margin: 0 2px;
+    border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+    transform: rotate(-45deg); transition: transform .12s;
+  }
+  .toc details[open] summary::before { transform: rotate(45deg); }
+  .toc-current { color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .toc details > ol {
+    position: absolute; left: 0; right: 0; top: 100%;
+    max-height: 70vh; overflow-y: auto; padding: 8px var(--gutter) 14px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    box-shadow: 0 16px 32px rgba(0, 0, 0, .45);
+  }
+}
+@media (prefers-reduced-motion: reduce) { .toc summary::before { transition: none; } }
+
+/* ---------- tutorial steps, legend ---------- */
+ol.steps { padding-left: 0; list-style: none; counter-reset: step; }
+ol.steps > li { position: relative; padding-left: 40px; margin: 0 0 14px; counter-increment: step; }
+ol.steps > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: 1px;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+  font: 600 13px/26px system-ui, sans-serif; text-align: center;
+}
+ol.steps figure { margin-top: 12px; }
+
+/* The numbers match the badges in the editor screenshot. */
+ol.legend { padding-left: 0; list-style: none; counter-reset: badge; }
+ol.legend > li { position: relative; padding-left: 34px; counter-increment: badge; }
+ol.legend > li::before {
+  content: counter(badge);
+  position: absolute; left: 0; top: 2px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: var(--bg);
+  font: 700 12.5px/22px system-ui, sans-serif; text-align: center;
+}
+
+/* ---------- optional features ---------- */
+/* What the editor has only when the project's settings turn it on (rooms, moods): a line under a
+   section's heading, or a box around what is said about it elsewhere. */
+.optional {
+  margin: 0 0 14px; padding: 9px 14px;
+  background: var(--well); border: 1px solid var(--border-soft); border-left: 3px solid var(--focus);
+  border-radius: var(--radius);
+}
+.optional > :last-child { margin-bottom: 0; }
+.optional-tag { color: var(--text); font-weight: 600; }
+p.optional-tag { margin-bottom: 8px; }
+
+/* ---------- screenshots ---------- */
+figure.shot a { display: block; width: fit-content; max-width: 100%; border-radius: var(--radius); }
+figure.shot img {
+  display: block; max-width: 100%; height: auto; /* smooth when shrunk: UI text stays legible */
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel);
+  cursor: zoom-in;
+}
+figure.shot-narrow img { max-width: min(100%, 360px); }
+
+.lightbox {
+  max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh;
+  margin: 0; padding: 0; border: 0;
+  background: transparent; overflow: auto;
+}
+.lightbox[open] { display: flex; } /* auto margins centre the picture, and never cut a big one off */
+.lightbox::backdrop { background: rgba(12, 11, 15, .88); }
+.lightbox img {
+  display: block; margin: auto; max-width: none; flex: none;
+  image-rendering: pixelated; cursor: zoom-out;
+}
+.lightbox-close {
+  position: fixed; top: 12px; right: 12px; z-index: 1;
+  width: 36px; height: 36px; padding: 0; border-radius: 50%;
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+  font: 22px/1 system-ui, sans-serif; cursor: pointer;
+}
+.lightbox-close:hover { border-color: var(--accent); }
+
+/* ---------- tables ---------- */
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--border-soft); }
+th { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+table.ref td:first-child { color: var(--text); white-space: nowrap; }
+table.ref td:nth-child(2) { white-space: nowrap; }
+/* The settings tables: a default may be a sentence. */
+table.settings td:nth-child(2) { white-space: normal; width: 27%; color: var(--muted); }
+
+/* ---------- troubleshooting ---------- */
+dl.trouble dt { font-weight: 600; margin-top: 14px; }
+dl.trouble dd { margin: 4px 0 0 0; padding-left: 14px; border-left: 2px solid var(--border); }
+
+/* ---------- diagrams (inline SVG) ---------- */
+figure.diagram {
+  margin: 20px 0; padding: 16px;
+  background: var(--well); border: 1px solid var(--border-soft); border-radius: 8px;
+}
+/* Narrow windows scroll the diagram sideways rather than shrink its text out of reach. */
+.dg-scroll { overflow-x: auto; }
+figure.diagram svg { display: block; width: 100%; height: auto; min-width: 600px; }
+figure figcaption { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
+
+.dg { font: 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.dg text { fill: var(--text-2); }
+.dg .t-strong { fill: var(--text); font-weight: 600; }
+.dg .t-title { fill: var(--text); font-weight: 650; font-size: 15px; }
+.dg .t-muted, .dg .t-muted text { fill: var(--muted); }
+.dg .t-accent, .dg text.t-accent { fill: var(--accent); font-weight: 600; }
+.dg .t-mono { fill: var(--code); font-family: var(--mono); font-size: 12.5px; }
+.dg .t-caps { fill: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.dg .panel { fill: var(--panel); stroke: var(--border); }
+.dg .box { fill: var(--panel-2); stroke: var(--border); }
+.dg .node { fill: var(--panel-2); stroke: var(--border); }
+.dg .node.player { fill: var(--accent-soft); stroke: color-mix(in srgb, var(--accent) 60%, transparent); }
+.dg .bar-a { fill: color-mix(in srgb, #e0a458 26%, transparent); stroke: #e0a458; }
+.dg .bar-b { fill: color-mix(in srgb, #6ca0dc 26%, transparent); stroke: #6ca0dc; }
+.dg .cell { fill: #232228; stroke: var(--border-soft); }
+.dg .cell.related { fill: color-mix(in srgb, var(--accent) 13%, #232228); }
+.dg .cell.cur { stroke: var(--accent); stroke-width: 2; }
+.dg .chip { fill: #2a2930; stroke: #55535f; }
+.dg .chip.hot { fill: color-mix(in srgb, var(--accent) 22%, #2a2930); stroke: color-mix(in srgb, var(--accent) 60%, transparent); }
+.dg .chip-t text { fill: var(--text); font: 700 12px var(--mono); }
+.dg .chip-t text.t-accent { fill: var(--accent); }
+.dg .hold { stroke: #8a857d; stroke-width: 2; }
+.dg .hold.hot { stroke: var(--accent); }
+.dg .dots circle { fill: #55535f; }
+.dg .lead { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.dg .lead.hot { stroke: var(--accent); }
+.dg .arrow { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.dg .arrow-head { fill: var(--muted); }
+
+/* ---------- keys table (docs.js) ---------- */
+.keys { columns: 2 300px; column-gap: 32px; }
+.keys-group { break-inside: avoid; margin-bottom: 22px; }
+.keys-group h3 { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.keys-group table { font-size: 13.5px; }
+.keys-group td { padding: 5px 0; }
+.keys-group td.k { width: 1%; padding-right: 14px; white-space: nowrap; }
+.keys-group td.k kbd + kbd { margin-left: 2px; }
+.keys-group td.k br + kbd { margin-top: 3px; }
+.keys .or { color: var(--faint); font-size: 12px; margin: 0 4px; }
+.keys .plus { color: var(--faint); font-size: 11px; margin: 0 1px; }
+.keys kbd.glyph { font: 600 14px/1.15 system-ui, sans-serif; min-width: 22px; text-align: center; }
+/* A row of an optional feature says so after its label. */
+.keys a.key-optional {
+  display: inline-block; padding: 0 6px;
+  font-size: 12px; font-weight: 500; text-decoration: none; white-space: nowrap;
+  color: var(--text-2); border: 1px solid var(--border); border-radius: 9px;
+}
+.keys a.key-optional:hover { border-color: var(--focus); color: var(--text); }
+/* The static mouse table above the generated one (margins get cut off at the column end). */
+.keys-mouse { padding-bottom: 22px; }
