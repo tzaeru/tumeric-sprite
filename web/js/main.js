@@ -45,6 +45,7 @@ import * as variants from './ui/variants.js';
 import * as moods from './ui/moods.js';
 import * as replaceDialog from './ui/dialog-replace.js';
 import * as outlineDialog from './ui/dialog-outline.js';
+import * as rotateDialog from './ui/dialog-rotate.js';
 import * as proposeDialog from './ui/dialog-propose.js';
 import * as toast from './ui/toast.js';
 import * as layerSolo from './layer-solo.js';
@@ -52,7 +53,7 @@ import * as start from './ui/start.js';
 
 // Initialised in this order. Order matters for shared shortcut ids: the handler registered last
 // runs first (the timeline's Delete empties a cel only when the clipboard's has nothing to clear).
-const MODULES = [shortcuts, tools, coreActions, topbar, toolbar, statusbar, selection, clipboard, timeline, preview, palettePanel, dialogs, spriteOps, reference, roomOverlay, variants, moods, replaceDialog, outlineDialog, proposeDialog, toast, layerSolo, start];
+const MODULES = [shortcuts, tools, coreActions, topbar, toolbar, statusbar, selection, clipboard, timeline, preview, palettePanel, dialogs, spriteOps, reference, roomOverlay, variants, moods, replaceDialog, outlineDialog, rotateDialog, proposeDialog, toast, layerSolo, start];
 
 // Used only when the palette API is unreachable, so the editor still starts.
 const FALLBACK_PALETTE = {

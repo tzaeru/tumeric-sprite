@@ -74,6 +74,7 @@ export const SHORTCUTS = [
   { id: 'edit.flip-h', keys: ['Shift+H'], label: 'Flip horizontal (selection or drawing)', group: 'Edit' },
   { id: 'edit.flip-v', keys: ['Shift+V'], label: 'Flip vertical (selection or drawing)', group: 'Edit' },
   { id: 'edit.rotate', keys: ['Ctrl+R'], label: 'Rotate 90° clockwise (selection or drawing)', group: 'Edit' },
+  { id: 'edit.rotate-by', keys: ['Ctrl+Shift+R'], label: 'Rotate by angle… (selection or drawing)', group: 'Edit' },
   { id: 'edit.replace-color', keys: ['Shift+R'], label: 'Replace color…', group: 'Edit' },
   { id: 'edit.outline', keys: ['Shift+O'], label: 'Outline… (primary color)', group: 'Edit' },
   { id: 'proposal.fill', keys: [], label: 'Propose fill…', group: 'Edit' },

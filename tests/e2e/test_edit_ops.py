@@ -1,6 +1,7 @@
-"""Edit › Replace color and Edit › Outline, driven with real pointer and key events: opened from
-the Edit menu and with Shift+R / Shift+O, applied, undone, and refused on a locked layer. The
-pixel rules (scopes, selections, canvas edges, refusals) are unit tests in test-edit-ops.js.
+"""Edit › Replace color, Edit › Outline and Edit › Rotate by angle, driven with real pointer and
+key events: opened from the Edit menu and with Shift+R / Shift+O / Ctrl+Shift+R, applied, undone,
+and refused on a locked layer. The pixel rules (scopes, selections, canvas edges, refusals, the
+two ways to turn pixels) are unit tests in test-edit-ops.js and test-rotate.js.
 
     python3 tests/run_browser_tests.py --e2e -k edit_ops [--artifacts DIR]
 
@@ -197,4 +198,157 @@ ed.setColor('primary', C(12));
     assert no_dialog(b), 'Outline does not open on a locked layer'
     assert 'locked' in c.status(), c.status()
     assert c.opaque() == 9 and len(c.labels()) == entries
+    c.no_errors()
+
+
+# -- rotate by angle -----------------------------------------------------------------------------
+
+ROTATE_SETUP = """
+draw(0, 0, (x, y) => (x >= 10 && x < 16 && y >= 8 && y < 12 ? (y === 8 ? C(12) : C(40)) : null));
+"""
+
+
+def floating(c):
+    """The floating pixels: place, size, what they remember of their turning, and their colors."""
+    return c.js("""
+        const f = __editor.selection?.floating; if (!f) return null;
+        const n = {}; for (const p of f.pixels) if (p) n[p] = (n[p] ?? 0) + 1;
+        return {x: f.x, y: f.y, w: f.w, h: f.h, angle: f.turn?.angle ?? 0, method: f.turn?.method ?? null, counts: n};""")
+
+
+def set_angle(b, value):
+    b.js('const i = document.querySelector("#ro-angle"); i.focus(); i.select();')
+    b.type_text(str(value))
+    b.frames(2)
+
+
+def preview_pixels(b, method):
+    """Opaque pixels of one method's preview in the Rotate dialog."""
+    return b.js("""
+        const cv = document.querySelector('.dlg-rotate canvas[data-method="' + arguments[0] + '"]');
+        const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+        return n;""", method)
+
+
+def test_rotate_by_angle(browser, artifacts=None):
+    b = browser
+    c = Canvas(b, artifacts, 32, 24, setup=ROTATE_SETUP)
+    C12, C40 = c.color(12), c.color(40)
+    b.js('localStorage.removeItem("tq-sprite.rotate")')
+    whole = {str(C12): 6, str(C40): 18}
+    entries = len(c.labels())
+
+    # The selected pixels, with the key: Ctrl+Shift+R must not reload the page.
+    b.key('m')
+    c.drag([(9, 7), (16, 12)])
+    c.js('window.__marker = 42')
+    b.key('Control+Shift+R')
+    wait_dialog(b, 'Rotate')
+    assert c.js('return window.__marker') == 42, 'Ctrl+Shift+R must not reload the page'
+    assert b.js('return document.querySelector(".dlg-rotate .card.on").dataset.value') == 'smooth', 'the default method'
+    assert b.js('return document.querySelector("#ro-angle").value') == '30'
+    assert 'the selected pixels' in text(b, '.ro-what') and '8×6' in text(b, '.ro-what'), text(b, '.ro-what')
+    assert text(b, '.ro-turned') is None
+    assert 18 <= preview_pixels(b, 'smooth') <= 30, preview_pixels(b, 'smooth')
+    assert preview_pixels(b, 'shear') == 24, 'this one keeps every pixel'
+    assert c.sel()['floating'] is None and c.opaque() == 24, 'nothing changes while the dialog is open'
+
+    # Another angle shows in both pictures at once; a bad one is refused.
+    sizes = lambda: b.js('return [...document.querySelectorAll(".dlg-rotate .card-sub")].map((s) => s.textContent)')  # noqa: E731
+    before = sizes()
+    set_angle(b, 80)
+    assert sizes() != before, (before, sizes())
+    assert b.js('return document.querySelector(".dlg-rotate input[type=range]").value') == '80'
+    set_angle(b, 400)
+    assert 'from -360 to 360' in text(b, '.dlg-rotate .fld-error')
+    assert b.js('return document.querySelector(".dlg-rotate .dlg-foot button[data-value=rotate]").disabled')
+    set_angle(b, 0)
+    assert b.js('return document.querySelector(".dlg-rotate .dlg-foot button[data-value=rotate]").disabled'), '0 turns nothing'
+    set_angle(b, 30)
+    b.click_on(TOP + ' .ro-step:last-of-type')
+    assert b.js('return document.querySelector("#ro-angle").value') == '45', 'the +15° button'
+    shot(c, 'rotate-dialog', TOP)
+
+    b.click_on(TOP + ' .card[data-value="shear"]')
+    b.click_on(TOP + ' .dlg-foot button[data-value="rotate"]')
+    b.wait_for(NO_DIALOG)
+    f = floating(c)
+    assert f['angle'] == 45 and f['method'] == 'shear' and f['counts'] == whole, f
+    assert c.opaque() == 0, 'the pixels float'
+    assert abs(f['x'] + f['w'] / 2 - 13) <= 1 and abs(f['y'] + f['h'] / 2 - 10) <= 1, 'turned around their centre'
+    assert 'Rotated to 45° (Keep every pixel)' in c.status(), c.status()
+    shot(c, 'rotate-floating')
+
+    # Again on the floating pixels: their angle and method, and 0 gives the original back.
+    c.click_option('Rotate by angle… (selection or drawing)')
+    wait_dialog(b, 'Rotate')
+    assert b.js('return document.querySelector("#ro-angle").value') == '45'
+    assert b.js('return document.querySelector(".dlg-rotate .card.on").dataset.value') == 'shear'
+    assert 'turned 45° already' in text(b, '.ro-turned')
+    assert 'the floating pixels' in text(b, '.ro-what') and '8×6' in text(b, '.ro-what'), 'the size before the turning'
+    set_angle(b, 0)
+    b.key('Enter')
+    b.wait_for(NO_DIALOG)
+    f = floating(c)
+    assert (f['x'], f['y'], f['w'], f['h'], f['angle']) == (9, 7, 8, 6, 0) and f['counts'] == whole, f
+    assert c.js('const f = __editor.selection.floating; return [f.pixels[1 * 8 + 1], f.pixels[2 * 8 + 1]]') == [C12, C40]
+
+    # A quarter turn is exact; moving the pixels and turning on keeps them where they were put.
+    b.key('Control+Shift+R')
+    wait_dialog(b, 'Rotate')
+    set_angle(b, 90)
+    b.click_on(TOP + ' .card[data-value="smooth"]')
+    b.key('Enter')
+    b.wait_for(NO_DIALOG)
+    f = floating(c)
+    assert (f['w'], f['h'], f['angle'], f['method']) == (6, 8, 90, 'smooth') and f['counts'] == whole, f
+    b.key('ArrowRight', 'ArrowRight', 'ArrowRight')
+    x = floating(c)['x']
+    assert x == f['x'] + 3
+    b.key('Enter')
+    assert c.sel()['floating'] is None and c.sel()['bounds'] == {'x': x, 'y': f['y'], 'w': 6, 'h': 8}
+    assert c.opaque() == 24 and count(c, C12, 0) == 6
+    assert c.px(x + 4, f['y'] + 1) == C12, 'the top row is the right column now'
+    assert len(c.labels()) == entries + 2, 'the select, then everything done to the floating pixels as one step: %s' % c.labels()
+
+    b.key('Control+z')
+    assert c.sel()['floating'] is None and c.sel()['bounds'] == {'x': 9, 'y': 7, 'w': 8, 'h': 6}
+    assert c.row(8, 9, 16) == [0] + [C12] * 6 + [0] and c.opaque() == 24, 'one undo puts everything back'
+
+    # Nothing selected: the whole drawing, from the Edit menu. The angle and method are remembered.
+    b.key('Control+d')
+    items = open_edit_menu(b)
+    item = [i for i in items if i['label'].startswith('Rotate by angle')]
+    assert item and item[0]['keys'] == 'Ctrl+Shift+R' and not item[0]['disabled'], items
+    click_menu_item(b, item[0]['label'])
+    wait_dialog(b, 'Rotate')
+    assert 'drawing A' in text(b, '.ro-what') and '6×4' in text(b, '.ro-what'), text(b, '.ro-what')
+    assert b.js('return document.querySelector("#ro-angle").value') == '90'
+    assert b.js('return document.querySelector(".dlg-rotate .card.on").dataset.value') == 'smooth'
+    set_angle(b, -30)
+    b.key('Enter')
+    b.wait_for(NO_DIALOG)
+    f = floating(c)
+    assert f['angle'] == -30 and c.sel()['bounds'] is None, f
+    assert set(f['counts']) == {str(C12), str(C40)} and 18 <= sum(f['counts'].values()) <= 30, f
+    b.key('Enter')
+    assert c.sel() is None, 'a whole drawing drops without a selection around it'
+    assert 18 <= c.opaque() <= 30
+    b.key('Control+z')
+    assert c.row(8, 9, 16) == [0] + [C12] * 6 + [0] and c.opaque() == 24
+
+    # Esc changes nothing; a locked layer never opens the dialog.
+    b.key('Control+Shift+R')
+    wait_dialog(b, 'Rotate')
+    b.key('Escape')
+    b.wait_for(NO_DIALOG)
+    assert c.sel() is None and c.opaque() == 24
+    b.click_on('.tl-lock')
+    n = len(c.labels())
+    b.key('Control+Shift+R')
+    b.frames(2)
+    assert no_dialog(b), 'Rotate does not open on a locked layer'
+    assert 'locked' in c.status(), c.status()
+    assert c.opaque() == 24 and len(c.labels()) == n
     c.no_errors()

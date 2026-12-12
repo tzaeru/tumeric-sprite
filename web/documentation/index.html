@@ -31,6 +31,7 @@
           <li><a href="#propose-fill">Propose fill</a></li>
           <li><a href="#animation">Animation</a></li>
           <li><a href="#selections">Selections and edits</a></li>
+          <li><a href="#rotate">Rotate by angle</a></li>
           <li><a href="#compare">Compare with…</a></li>
           <li><a href="#room-overlay">Room overlay</a></li>
           <li><a href="#variants">Color variants</a></li>
@@ -280,10 +281,24 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
 <ul>
   <li><kbd>Ctrl+A</kbd> selects all, <kbd>Ctrl+D</kbd> deselects, <kbd>Ctrl+I</kbd> inverts. <kbd>Delete</kbd> clears the selected pixels; with nothing selected, it empties the layer in this frame (on a <a href="#proposals">proposal row</a>, the proposal).</li>
   <li>Moved or pasted pixels float: the arrow keys nudge them (<kbd>Shift</kbd>: 10 px), <kbd>Enter</kbd> drops them, <kbd>Esc</kbd> cancels. Copy and paste work across tabs; images pasted from other apps snap to the palette.</li>
-  <li><kbd>Shift+H</kbd> and <kbd>Shift+V</kbd> flip, <kbd>Ctrl+R</kbd> rotates the selection, or the drawing when nothing is selected. The <i>Sprite</i> menu flips or rotates the whole sprite, changes the canvas size, keeps its <a href="#variants">color variants</a> and imports an image as a layer.</li>
+  <li><kbd>Shift+H</kbd> and <kbd>Shift+V</kbd> flip, <kbd>Ctrl+R</kbd> rotates the selection a quarter turn, or the drawing when nothing is selected. <kbd>Ctrl+Shift+R</kbd> rotates it by any angle; see <a href="#rotate">Rotate by angle</a>. The <i>Sprite</i> menu flips or rotates the whole sprite, changes the canvas size, keeps its <a href="#variants">color variants</a> and imports an image as a layer.</li>
   <li><i>Edit › Replace color…</i> (<kbd>Shift+R</kbd>) swaps a color for another, or for transparent, in the drawing, the layer or the whole sprite.</li>
   <li><i>Edit › Outline…</i> (<kbd>Shift+O</kbd>) adds a 1 px outline in the primary color, on 4 or 8 sides.</li>
   <li><i>Edit › Propose fill…</i> proposes pixels for the selection from your own sprites, on the layer’s proposal row; see <a href="#propose-fill">Propose fill</a>.</li>
+</ul>
+</section>
+
+<section id="rotate">
+<h3>Rotate by angle</h3>
+<figure class="shot shot-narrow"><a href="img/rotate.png"><img src="img/rotate.png" alt="The Rotate dialog for a door at 30 degrees: the angle, and the result of Smooth and of Keep every pixel side by side" width="520" height="587"></a></figure>
+<p><i>Edit › Rotate by angle…</i> (<kbd>Ctrl+Shift+R</kbd>, also a button in the options bar of the Select and Move tools) turns the floating pixels, else the selected ones, else the whole drawing, around their centre. Pixels turned by anything but a quarter turn have no exact answer, so there are two methods, and the dialog shows what each makes of your pixels at the angle typed. Pick the one that reads better.</p>
+<ul>
+  <li><b>Smooth</b> (the default) gives clean edges and even lines at any angle. A detail of a pixel or two, like an eye or a thin outline on a small prop, can grow, shrink or go.</li>
+  <li><b>Keep every pixel</b> slides whole rows and columns, so no pixel is lost or made and every color keeps its count. It is the better one for a slight tilt of something small and gets rough towards 45°.</li>
+  <li>Neither makes up a color, so the result stays in the palette. A quarter turn is exact with both.</li>
+  <li>The angle is clockwise; a minus turns the other way. <i>−15°</i> and <i>+15°</i> step it. The dialog remembers the angle and the method.</li>
+  <li>The turned pixels float: move them, and press <kbd>Ctrl+Shift+R</kbd> again to try another angle. The angle counts from the pixels as they were before the turning, so nothing wears out however often you change it, and 0 gives them back. Flipping them or a quarter turn keeps that too. <kbd>Enter</kbd> drops them; <kbd>Esc</kbd> puts everything back.</li>
+  <li>Once dropped they are pixels like any other, and turning those again turns an already turned picture. For an animation of something turning, copy the original and, in each frame, paste it and turn it by that frame’s whole angle.</li>
 </ul>
 </section>
 

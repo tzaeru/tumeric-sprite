@@ -32,6 +32,7 @@ the selector or state it could not reach (and leaves a screenshot of the page th
     save-status.png       the save status details after Ctrl+S on the walker
     compare.png           Compare with… the walker over the meadow, cropped to the canvas area
     variants.png          Sprite › Color variants… on a door with two variants, Scarlet's row picked
+    rotate.png            Edit › Rotate by angle… on the door: what both methods make of it at 30°
     room-overlay.png      (rooms) the room overlay on the meadow: what scenes/meadow.tscn holds, and the
                           stand-in player half behind the tree
     moods.png             (rooms) Sprite › Moods… on a den with a Light layer, the mood night picked
@@ -71,7 +72,7 @@ WALKER = 'sprites/walker.tqsprite'  # a character with two animations: save-stat
 CABIN = 'sprites/cabin-01.tqsprite'  # one picture: save-as-dialog, the start panel's list
 BANDS = 'sprites/bands.tqsprite'  # the fill in propose.png runs on this
 BANDS_HOLE = (34, 15, 28, 24)  # x, y, w, h
-DOOR = 'sprites/door.tqsprite'  # two color variants: variants.png
+DOOR = 'sprites/door.tqsprite'  # two color variants: variants.png, rotate.png
 DEN = 'sprites/den.tqsprite'  # a small room with a Light layer: moods.png
 ROOM_SCENE = 'scenes/meadow.tscn'  # the room scene that uses the meadow, in the rooms project
 WIDTH, HEIGHT = 1440, 900
@@ -899,6 +900,19 @@ def shot_variants(b, path):
     close_dialogs(b)
 
 
+def shot_rotate(b, path):
+    open_file(b, DOOR)
+    run_action(b, 'edit.rotate-by')
+    wait_dialog(b, 'Rotate')
+    wait(b, 'return document.querySelector("#ro-angle")?.value === "30" '
+            '&& [...document.querySelectorAll(arguments[0] + " .card-sub")].every((s) => s.textContent)', TOP,
+         what='both results at 30° in the Rotate dialog')
+    b.js('document.activeElement?.blur()')
+    settle(b, popup=True)
+    capture(b, path, rect(b, TOP))
+    close_dialogs(b)
+
+
 def room_overlay_on(b, x, y):
     """Open the meadow with its room overlay remembered on and the stand-in at (x, y)."""
     b.goto('index.html?nostart')
@@ -987,6 +1001,7 @@ SHOTS = [
     ('save-status', 'plain', shot_save_status),
     ('compare', 'plain', shot_compare),
     ('variants', 'plain', shot_variants),
+    ('rotate', 'plain', shot_rotate),
     ('room-overlay', 'rooms', shot_room_overlay),
     ('moods', 'rooms', shot_moods),
     ('readme-editor', 'plain', shot_readme_editor),

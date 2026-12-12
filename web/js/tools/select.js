@@ -59,6 +59,7 @@ function buildSelectionActions(ed) {
     btn('edit.flip-h', ICONS.flipH),
     btn('edit.flip-v', ICONS.flipV),
     btn('edit.rotate', ICONS.rotate),
+    btn('edit.rotate-by', ICONS.rotateBy),
     drop,
     info,
   );

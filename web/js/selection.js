@@ -1,10 +1,15 @@
 // Selection model and every action on it: select all / none / invert, lifting pixels into a
-// floating selection, dragging and nudging it, flips and rotation, dropping it back, clearing.
+// floating selection, dragging and nudging it, flips and rotation (quarter turns and by any
+// angle), dropping it back, clearing.
 //
 // editor.selection is replaced on every change, never mutated (null = nothing selected):
 //   {mask: Uint8Array(W*H) | null, version, bounds: {x, y, w, h} | null, floating: Floating | null}
 //   Floating = {x, y, w, h, pixels: Uint32Array(w*h), mask: Uint8Array(w*h) | null,
-//               drawing, layer, side, keepMask, pasted}
+//               drawing, layer, side, keepMask, pasted, turn?}
+//   turn = {x, y, w, h, pixels, mask, angle, method}: set once Rotate by angle has turned the
+//   pixels. It keeps them as they were before (x, y: their top-left corner from the floating
+//   rect's), so another angle turns those and nothing wears out however often the angle changes.
+//   Flips and quarter turns turn them too; any other edit of the floating pixels forgets them.
 // While pixels float, mask is null and view.js draws the floating pixels above the current layer
 // (above its drawing or its proposal: the side they were lifted from).
 // Lifting clears them from the drawing; dropping pastes the opaque ones back and leaves the
@@ -24,6 +29,7 @@
 import * as shortcuts from './shortcuts.js';
 import { strokeActive, getTool, guarded, layerProblem } from './tools/index.js';
 import { bbox, clipRect, copyRect, pasteRect, writeRect, flipH, flipV, rotate90, line } from './pixels.js';
+import { rotatePixels, normalizeAngle, DEFAULT_METHOD } from './rotate.js';
 import { diffRect } from './history.js';
 import { sideDrawing } from './doc.js';
 import { ensureSideDrawing } from './proposal.js';
@@ -126,12 +132,35 @@ function cropMasked(pixels, w, h, mask, r) {
   return { x: r.x, y: r.y, w: r.w, h: r.h, pixels: out, mask: m };
 }
 
+// What fl.turn remembers after a flip or quarter turn of the floating pixels: the pixels from
+// before the turning get the same flip or quarter turn (a flip also turns the angle the other
+// way), so the next angle still starts from them.
+function turnAfter(fl, op) {
+  const t = fl.turn;
+  if (!t) return null;
+  if (op === 'flip-h' || op === 'flip-v') {
+    const f = op === 'flip-h' ? flipH : flipV;
+    return {
+      ...t,
+      x: op === 'flip-h' ? fl.w - t.x - t.w : t.x,
+      y: op === 'flip-v' ? fl.h - t.y - t.h : t.y,
+      pixels: f(t.pixels, t.w, t.h), mask: t.mask ? f(t.mask, t.w, t.h) : null,
+      angle: normalizeAngle(-t.angle),
+    };
+  }
+  return {
+    ...t, x: fl.h - t.y - t.h, y: t.x, w: t.h, h: t.w,
+    pixels: rotate90(t.pixels, t.w, t.h, true).pixels, mask: t.mask ? rotate90(t.mask, t.w, t.h, true).pixels : null,
+  };
+}
+
 // Flip or rotate floating pixels in place (the result keeps its centre). op: 'flip-h' |
 // 'flip-v' | 'rotate'. Rotating back and forth never drifts.
 export function transformFloating(fl, op) {
+  const turn = turnAfter(fl, op);
   if (op === 'flip-h' || op === 'flip-v') {
     const f = op === 'flip-h' ? flipH : flipV;
-    return { ...fl, pixels: f(fl.pixels, fl.w, fl.h), mask: fl.mask ? f(fl.mask, fl.w, fl.h) : null };
+    return { ...fl, pixels: f(fl.pixels, fl.w, fl.h), mask: fl.mask ? f(fl.mask, fl.w, fl.h) : null, turn };
   }
   const r = rotate90(fl.pixels, fl.w, fl.h, true);
   return {
@@ -140,6 +169,21 @@ export function transformFloating(fl, op) {
     y: fl.y + Math.trunc((fl.h - fl.w) / 2),
     w: r.w, h: r.h, pixels: r.pixels,
     mask: fl.mask ? rotate90(fl.mask, fl.w, fl.h, true).pixels : null,
+    turn,
+  };
+}
+
+// Floating pixels turned to `angle` (degrees clockwise) around their centre. The angle counts
+// from the pixels as they were before any turning (fl.turn), so 0 gives exactly those back.
+// method: see rotate.js; cache: one object for every angle tried on the same pixels.
+export function turnFloating(fl, angle, method = DEFAULT_METHOD, cache = null) {
+  const t = fl.turn ?? { x: 0, y: 0, w: fl.w, h: fl.h, pixels: fl.pixels, mask: fl.mask };
+  const a = normalizeAngle(angle);
+  const r = rotatePixels(t, a, method, cache);
+  return {
+    ...fl,
+    x: fl.x + t.x + r.x, y: fl.y + t.y + r.y, w: r.w, h: r.h, pixels: r.pixels, mask: r.mask,
+    turn: a === 0 ? null : { x: -r.x, y: -r.y, w: t.w, h: t.h, pixels: t.pixels, mask: t.mask, angle: a, method },
   };
 }
 
@@ -477,12 +521,61 @@ export function transform(op) {
 }
 
 // Replaces the floating pixels with fl (an edit to them, such as Edit › Outline) as part of
-// their session, like a flip. Returns false when nothing floats.
+// their session, like a flip. The edited pixels are what a later Rotate by angle turns.
+// Returns false when nothing floats.
 export function editFloating(label, fl) {
   const cur = floating();
   if (!cur) return false;
-  setFloating(sessionFor(label, cur.drawing), fl);
+  setFloating(sessionFor(label, cur.drawing), { ...fl, turn: null });
   return true;
+}
+
+// ---------- rotate by angle ----------
+// What Rotate by angle would turn now: {target: 'floating' | 'selection' | 'drawing', layer,
+// drawing, w, h, pixels, mask (the pixels, before any turning they already had), angle, method
+// (of that turning; 0 and null without one), problem}. problem is set when nothing can be turned.
+export function turnSource() {
+  const out = { target: null, layer: null, drawing: null, w: 0, h: 0, pixels: null, mask: null, angle: 0, method: null, problem: '' };
+  if (!ed.doc) return { ...out, problem: 'No sprite is open' };
+  const fl = floating();
+  const layer = fl ? fl.layer : ed.currentLayer();
+  out.layer = layer;
+  out.problem = layerProblem(layer, 'rotate', fl ? fl.side ?? 'drawing' : ed.side, ed);
+  if (out.problem) return out;
+  const { w, h } = size();
+  let src;
+  if (fl) {
+    src = fl.turn ?? fl;
+    Object.assign(out, { target: 'floating', drawing: fl.drawing, angle: fl.turn?.angle ?? 0, method: fl.turn?.method ?? null });
+  } else {
+    const d = ed.currentDrawing();
+    const mask = ed.selection?.mask ?? null;
+    Object.assign(out, { target: mask ? 'selection' : 'drawing', drawing: d });
+    const r = mask ? ed.selection.bounds : d && bbox(d.pixels, w, h);
+    if (!d || !r) return { ...out, problem: d ? `The ${ed.side === 'proposal' ? 'proposal' : 'drawing'} is empty — nothing to rotate` : `${emptyHere()} — nothing to rotate` };
+    src = mask ? cropMasked(d.pixels, w, h, mask, r) : { ...r, pixels: copyRect(d.pixels, w, h, r), mask: null };
+  }
+  if (!src.pixels.some((p, i) => p && (!src.mask || src.mask[i]))) {
+    return { ...out, problem: fl ? 'The floating pixels are all transparent — nothing to rotate' : 'The selection has no pixels in this drawing — nothing to rotate' };
+  }
+  return { ...out, w: src.w, h: src.h, pixels: src.pixels, mask: src.mask };
+}
+
+// Turns the floating pixels, else the selected ones (lifted), else the whole current drawing
+// (lifted as it is, without a selection around it) to `angle`, as part of their session. They
+// stay floating: they can be moved, and turned to another angle without loss. Returns
+// {floating, lost: opaque pixels now off the canvas}, or null when nothing could be turned (the
+// status bar says why).
+export function turn(angle, method = DEFAULT_METHOD) {
+  if (!ed.doc || strokeActive()) return null;
+  const label = 'Rotate';
+  const cur = floating();
+  const s = cur ? sessionFor(label, cur.drawing) : lift(label, { whole: ed.selection?.mask ? null : 'content', verb: 'rotate' });
+  if (!s) return null;
+  const fl = turnFloating(floating(), angle, method);
+  setFloating(s, fl);
+  const { w, h } = size();
+  return { floating: fl, lost: pixelsOutside(fl, w, h) };
 }
 
 // ---------- clipboard support ----------
@@ -642,9 +735,10 @@ export function init(editor) {
   on('edit.flip-h', guarded(() => transform('flip-h')));
   on('edit.flip-v', guarded(() => transform('flip-v')));
   on('edit.rotate', guarded(() => transform('rotate')));
-  // Ctrl+R is rotate here, never "reload the page" (not even while typing in a field).
+  // Ctrl+R and Ctrl+Shift+R rotate here, never "reload the page" (not even while typing in a
+  // field or with a dialog open).
   window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'r') e.preventDefault();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r') e.preventDefault();
   });
 
   ed.on('doc', () => { session = null; });

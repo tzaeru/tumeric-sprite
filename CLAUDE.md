@@ -101,6 +101,7 @@ Frames whose cels hold the same index are linked. Saving crops drawings and prop
     web/js/             ES modules, no build step
       project (the server's /api/project answer: settings and which optional features are on),
       doc, frames, history, codec, palette, pixels, selection, edit-ops, sprite-ops, reference, variants,
+      rotate (turning pixels by any angle: 'smooth', the default, and 'shear', which keeps every pixel),
       moods (a mood's map by #rrggbb, the 4x4 light and dither-in rule),
       proposal (proposal layers; writeProposal is the hook for generated pixels),
       propose-fill (Propose fill's mask, sources and engine request): model and edit logic

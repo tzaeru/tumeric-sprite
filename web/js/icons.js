@@ -39,6 +39,8 @@ export const ICONS = {
   flipH: svg('<path d="M8 1.8v12.4" stroke-dasharray="1.6 1.6" stroke-linecap="butt" stroke-width="1.2"/><path d="M5.8 4.2L1.8 11.8h4zM10.2 4.2l4 7.6h-4z"/>'),
   flipV: svg('<path d="M1.8 8h12.4" stroke-dasharray="1.6 1.6" stroke-linecap="butt" stroke-width="1.2"/><path d="M4.2 5.8L11.8 1.8v4zM4.2 10.2l7.6 4v-4z"/>'),
   rotate: svg('<path d="M13 8.5A5 5 0 1 1 11.3 4.3"/><path d="M12.6 1.8v3.2H9.4"/>'),
+  // an angle: two arms and the arc between them
+  rotateBy: svg('<path d="M13.5 13H2.5l7.3-9.6"/><path d="M7.8 13a5.3 5.3 0 0 0-1.3-3.5"/>'),
   selectAll: svg(`<rect x="2.5" y="2.5" width="11" height="11" ${DASHED}/><rect x="5.5" y="5.5" width="5" height="5" fill="currentColor" stroke="none"/>`),
   deselect: svg(`<rect x="2.5" y="2.5" width="11" height="11" ${DASHED}/><path d="M6 6l4 4M10 6l-4 4"/>`),
   invert: svg(`<rect x="2.5" y="2.5" width="11" height="11" fill="currentColor" fill-opacity=".45" ${DASHED}/><rect x="5.5" y="5.5" width="5" height="5" fill="var(--panel, #242329)" stroke="currentColor" stroke-width="1.2"/>`),

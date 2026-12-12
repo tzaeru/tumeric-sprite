@@ -14,6 +14,7 @@ The only thing special about this editor is that it offers the features and the 
 
 - Paints with one palette only: yours, or the built-in one
 - Pencil, eraser, shapes, fill, dithered gradient, shade, selections, lasso, wand
+- Rotate a selection by any angle, two ways: smooth, or keeping every pixel
 - Layers
 - Animation as an exposure sheet: drawings held and linked across frames
 - Undo for everything, and recovery of unsaved work

@@ -24,7 +24,7 @@ const MENUS = {
     ['edit.undo', 'edit.redo'],
     ['edit.cut', 'edit.copy', 'edit.paste', 'edit.clear'],
     ['select.all', 'select.none', 'select.invert'],
-    ['edit.flip-h', 'edit.flip-v', 'edit.rotate'],
+    ['edit.flip-h', 'edit.flip-v', 'edit.rotate', 'edit.rotate-by'],
     ['edit.replace-color', 'edit.outline', 'proposal.fill'],
   ],
   sprite: [
