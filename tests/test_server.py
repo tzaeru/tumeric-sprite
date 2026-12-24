@@ -799,6 +799,12 @@ class ServerTest(ApiCase):
             {"id": "s4", "title": "Cellar", "status": "planned", "act": None,
              "godotScene": "scenes/Cellar Room.tscn", "name": "cellar-room", "sprites": []},
         ]})
+        # Values of the wrong kind are passed over, not a server error.
+        for junk, rooms in (({"acts": 5, "scenes": 5}, []),
+                            ({"acts": [{"id": [1]}], "scenes": [{"kind": "room", "title": "Den", "act": [1]}]}, ["den"])):
+            self.write("storyboard/data/storyboard.json", json.dumps(junk))
+            status, data = self.request("GET", q)
+            self.assertEqual((status, [r["name"] for r in data.get("rooms", [])]), (200, rooms))
         with open(self.path("storyboard/data/storyboard.json"), "w", encoding="utf-8") as f:
             f.write("{ nope")
         status, data = self.request("GET", q)

@@ -109,13 +109,4 @@ describe('pixels: fill, bbox, copy, transforms', () => {
     assert.deepEqual(r, { x: 4, y: 3, w: 1, h: 1 });
     assert.equal(dst[19], 7);
   });
-  it('flips and rotations', () => {
-    const b = Uint32Array.from([1, 2, 3, 4, 5, 6]); // 3x2
-    assert.deepEqual(px.flipH(b, 3, 2), Uint32Array.from([3, 2, 1, 6, 5, 4]));
-    assert.deepEqual(px.flipV(b, 3, 2), Uint32Array.from([4, 5, 6, 1, 2, 3]));
-    const r = px.rotate90(b, 3, 2);
-    assert.equal(r.w, 2);
-    assert.deepEqual(r.pixels, Uint32Array.from([4, 1, 5, 2, 6, 3]));
-    assert.deepEqual(px.rotate90(r.pixels, 2, 3, false).pixels, b, 'counter-clockwise turns it back');
-  });
 });

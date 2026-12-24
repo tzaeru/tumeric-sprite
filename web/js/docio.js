@@ -164,6 +164,11 @@ export function exportPlan(doc, sourcePath = doc.path) {
       plan.units.push({ name: unit, layers: [i], front: !!doc.layers[i].front });
     }
   }
+  const names = (doc.variants ?? []).map((v) => v.name);
+  const clash = ex.scene && plan.units.some((u) => u.front) && names.find((n) => names.includes(`${n}-front`));
+  if (clash) {
+    plan.error = `Color variants "${clash}" and "${clash}-front" would both write ${name}${VARIANT_SEP}${clash}-front.tscn; rename one of them`;
+  }
   if (plan.error) {
     plan.units = [];
     plan.variants = [];

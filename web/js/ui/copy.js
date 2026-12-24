@@ -38,12 +38,12 @@ export async function copyText(text, { fallback = null, status = null } = {}) {
 
 // A small button that copies text. target: the element showing the text (selected when the
 // clipboard refuses). The button says "Copied" for a moment afterwards.
-export function copyButton(text, { target = null, status = null, label = '' } = {}) {
+export function copyButton(text, { target = null, status = null } = {}) {
   const title = `Copy ${text}`;
   const btn = h('button', {
     type: 'button', class: 'copy-btn ghost', title, 'aria-label': title, html: ICONS.dup,
     dataset: { copy: text },
-  }, label ? h('span', { class: 'copy-label' }, label) : null);
+  });
   let timer = 0;
   btn.addEventListener('click', async (e) => {
     e.stopPropagation();
@@ -52,11 +52,9 @@ export function copyButton(text, { target = null, status = null, label = '' } = 
     clearTimeout(timer);
     btn.classList.add('copied');
     btn.innerHTML = ICONS.check;
-    if (label) btn.append(h('span', { class: 'copy-label' }, 'Copied'));
     timer = setTimeout(() => {
       btn.classList.remove('copied');
       btn.innerHTML = ICONS.dup;
-      if (label) btn.append(h('span', { class: 'copy-label' }, label));
     }, 1400);
   });
   return btn;

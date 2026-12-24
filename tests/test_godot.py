@@ -385,6 +385,15 @@ class ExportTest(unittest.TestCase):
         tq.save(sprite, src)
         self.assertEqual(godot.export(tq.load(src), src, self.root).stale, variant)
         self.assertEqual(self.outputs(), after)
+        # A room's red front scene and red-front's scene would be one file: refused, nothing written.
+        sprite = room_sprite()
+        sprite.layers[-1].front = True
+        sprite.variants = [{"name": "red", "map": {}}, {"name": "red-front", "map": {}}]
+        src = self.save(sprite, "room.tqsprite")
+        with self.assertRaises(godot.ExportError) as cm:
+            godot.export(tq.load(src), src, self.root)
+        self.assertIn("would both write woods@red-front.tscn", str(cm.exception))
+        self.assertEqual(self.outputs(), after)
 
     def test_light_layer(self):
         sprite = room_sprite()

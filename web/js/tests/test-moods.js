@@ -3,7 +3,7 @@ import * as D from '../doc.js';
 import { docFromJson, docToJson } from '../codec.js';
 import { exportPlan } from '../docio.js';
 import { Palette } from '../palette.js';
-import { applyMood, hexMapOf, indexMapOf, isLit, moodLut, pixelOf } from '../moods.js';
+import { applyMood, hexMapOf, indexMapOf, moodLut, pixelOf } from '../moods.js';
 import { withSwap } from '../variants.js';
 
 // 256 distinct synthetic colors in the ramp layout: 50 ramps of 5, then 6 others.
@@ -27,10 +27,6 @@ describe('moods', () => {
 
   it('light keeps colors by the game’s Bayer rule, and the Light layer exports as the room’s light.png', async () => {
     // Hand-computed from BAYER4 = [[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]]: (b + .5) / 16 < a.
-    assert.ok(isLit(0, 0, 9), 'cell 0: 0.03125 < 9/255 = 0.0353');
-    assert.ok(!isLit(0, 0, 7), 'cell 0: 0.03125 >= 7/255 = 0.0275');
-    assert.ok(isLit(1, 1, 128) && !isLit(2, 1, 128), 'cells 4 (0.28) and 14 (0.91) at half light');
-    assert.ok(isLit(4, 7, 255) && !isLit(0, 3, 0), 'cell 15 (0.97) is lit only at full light; nothing at none');
     // A 4x4 field at half light: the pixels whose cell is under 8 stay, the others take the mood.
     const W = 4;
     const night = moodLut({ [hex(0)]: hex(1) });

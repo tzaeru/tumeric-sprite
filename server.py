@@ -302,25 +302,29 @@ class Project:
             return {"found": True, "rooms": [], "error": f"could not read {name}: {e}"}
         if not isinstance(board, dict):
             return {"found": True, "rooms": [], "error": f"{name} is not a storyboard"}
-        acts = {a.get("id"): a.get("title") for a in board.get("acts") or [] if isinstance(a, dict)}
+
+        def items(key):  # hand-edited files can hold anything: only objects in a list count
+            return [x for x in board[key] if isinstance(x, dict)] if isinstance(board.get(key), list) else []
+
+        def text(item, key):
+            return item[key] if isinstance(item.get(key), str) else ""
+
+        acts = {text(a, "id"): text(a, "title") for a in items("acts")}
         sprites = {}  # slugified stem -> source files
         for f in self.files()["files"]:
             if f["kind"] != "png":
                 stem = os.path.splitext(f["path"].rsplit("/", 1)[-1])[0]
                 sprites.setdefault(tqsprite.slugify(stem, ""), []).append(f["path"])
         rooms = []
-        for s in board.get("scenes") or []:
-            if not isinstance(s, dict) or s.get("kind") != "room":
+        for s in items("scenes"):
+            if s.get("kind") != "room":
                 continue
-            title = s.get("title") if isinstance(s.get("title"), str) else ""
-            scene = s.get("godotScene") if isinstance(s.get("godotScene"), str) else ""
-            scene = scene.strip()
+            title, scene = text(s, "title"), text(s, "godotScene").strip()
             scene = scene[6:] if scene.startswith("res://") else scene
             stem = os.path.splitext(scene.rsplit("/", 1)[-1])[0] if scene else ""
             name = tqsprite.slugify(stem or title, "room")
-            act = acts.get(s.get("act"))
-            rooms.append({"id": s.get("id"), "title": title or name, "status": s.get("status") or "",
-                          "act": act if isinstance(act, str) else None, "godotScene": scene or None,
+            rooms.append({"id": s.get("id"), "title": title or name, "status": text(s, "status"),
+                          "act": acts.get(text(s, "act")) or None, "godotScene": scene or None,
                           "name": name, "sprites": sprites.get(name, [])})
         return {"found": True, "rooms": rooms}
 

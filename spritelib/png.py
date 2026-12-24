@@ -72,6 +72,7 @@ def read_text(data):
 
 _AND255 = (255).__and__
 _CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}  # color type -> samples per pixel
+_DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}  # color type -> legal bit depths
 
 
 def _add_bytes(x, y, masks):
@@ -183,7 +184,7 @@ def decode(data):
     width, height, depth, ctype, _, _, interlace = ihdr
     if interlace:
         raise ValueError("interlaced PNGs are not supported")
-    if ctype not in _CHANNELS or depth not in (1, 2, 4, 8, 16) or not width or not height:
+    if depth not in _DEPTHS.get(ctype, ()) or not width or not height:
         raise ValueError(f"unsupported PNG ({width}x{height}, color type {ctype}, bit depth {depth})")
     channels = _CHANNELS[ctype]
     bits = depth * channels

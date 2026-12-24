@@ -17,12 +17,6 @@ export const BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13,
 export const MOOD_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/;
 
-// The dither threshold of a pixel, as the shader's BAYER[cell.y * 4 + cell.x].
-export const ditherStep = (x, y) => (BAYER4[y & 3][x & 3] + 0.5) / 16;
-
-// Whether a pixel with light alpha a (0-255) keeps its colors.
-export const isLit = (x, y, a) => ditherStep(x, y) < a / 255;
-
 // '#rrggbb' of a pixel value (r | g << 8 | b << 16 | a << 24), and back (opaque).
 export const hexOf = toHex;
 export function pixelOf(hex) {

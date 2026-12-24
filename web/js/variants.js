@@ -32,9 +32,6 @@ export function withSwap(map, palette, from, to, ramp = false) {
   return out;
 }
 
-// What a palette color shows as in a variant: its index (itself when the map leaves it out).
-export const mappedIndex = (variant, i) => (variant?.map && i in variant.map ? variant.map[i] : i);
-
 // {pixel value: pixel value} for a variant over the palette, or null when it swaps nothing.
 export function variantLut(palette, variant) {
   if (!palette || !variant) return null;

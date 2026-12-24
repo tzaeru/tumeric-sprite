@@ -77,6 +77,7 @@ class DecodeTest(unittest.TestCase):
             "not a PNG": b"GIF89a....",
             "damaged IHDR": png.SIGNATURE + chunk(b"IHDR", b"\0" * 5),
             "color type 5": png.SIGNATURE + ihdr(3, 2, ctype=5),
+            "RGBA of 4 bits": filtered_png(1, 1, 6, 4, [bytes(2)], [0]),
             "zero width": png.SIGNATURE + ihdr(0, 2),
             "interlaced": with_data(zlib.compress(bytes(5)), ihdr(1, 1, interlace=1)),
             "truncated": with_data(zlib.compress(b"\0" + bytes(12))),

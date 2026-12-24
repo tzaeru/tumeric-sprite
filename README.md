@@ -31,7 +31,7 @@ The only thing special about this editor is that it offers the features and the 
 
 ## Platforms
 
-Made and tested on Linux, in Firefox, for Godot 4.7. It is Python and a web page, so other systems and browsers may work. The exported files need Godot 4.6 or newer. The manual is at `/documentation/` once it runs.
+Made and tested on Linux, in Firefox, for Godot 4.8. It is Python and a web page, so other systems and browsers may work. The exported files need Godot 4.6 or newer. The manual is at `/documentation/` once it runs.
 
 ## Default palette
 

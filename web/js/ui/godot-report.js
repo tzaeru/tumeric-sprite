@@ -69,7 +69,7 @@ export function editedBox(edited, { onRegenerate, onError } = {}) {
 
 // The old files of earlier exports as one collapsible group with "Delete unused old files".
 // result: the last {deleted, kept} answer, shown inside. onDelete(files) resolves when done.
-export function staleBox(stale, { onDelete, onError, result = null, open = false } = {}) {
+export function staleBox(stale, { onDelete, onError, result = null } = {}) {
   const deleted = result?.deleted ?? [];
   const kept = result?.kept ?? [];
   if (!stale?.length && !deleted.length) return null;
@@ -87,7 +87,7 @@ export function staleBox(stale, { onDelete, onError, result = null, open = false
   const summary = stale?.length
     ? `${plural(stale.length, 'old file')} from earlier exports`
     : `Deleted ${plural(deleted.length, 'old file')}`;
-  const box = h('details', { class: 'gr-stale', open: open || !!result },
+  const box = h('details', { class: 'gr-stale', open: !!result },
     h('summary', {}, summary),
     h('div', { class: 'gr-stale-body' },
       deleted.length ? h('p', { class: 'gr-done' }, h('span', { class: 'gr-icon ok', html: ICONS.check }),

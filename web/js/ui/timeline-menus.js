@@ -51,7 +51,7 @@ export function layerBounds(doc, layer) {
   return { x, y, w: Math.min(doc.width, r.x + r.w + pad) - x, h: Math.min(doc.height, r.y + r.h + pad) - y };
 }
 
-// A canvas showing `drawing` (the part in `area`, default its layer's bounds) at most maxW x maxH
+// A canvas showing `drawing` (the part in `area`, default the whole canvas) at most maxW x maxH
 // CSS px: whole-number scaling when it fits (crisp pixels), smooth shrinking when it must.
 export function drawingThumb(doc, drawing, maxW, maxH, { area = null, cls = 'tl-thumb-img' } = {}) {
   const r = area ?? { x: 0, y: 0, w: doc.width, h: doc.height };

@@ -5,7 +5,7 @@ layer (mode "layers"). Each unit becomes `<unit>.png` (unique frames packed in a
 `<unit>.tres` (a SpriteFrames whose frames are AtlasTextures into that sheet). A whole sprite's two
 files go straight into the export folder `<dir>`; a room's layer files go into `<dir>/<name>/`, a
 folder named after the sprite, so that only its scenes sit in `<dir>` itself. The text matches what
-Godot 4.7 writes itself, so a resave in the editor changes nothing.
+Godot 4.8 writes itself, so a resave in the editor changes nothing.
 
 Everything written carries a marker (PNG tEXt Software, resource metadata/generator) and a file
 without it is never overwritten. It also carries a hash of its own content (PNG tEXt Hash over the
@@ -112,11 +112,6 @@ def new_uid():
     while not n:
         n = secrets.randbits(63)
     return uid_to_text(n)
-
-
-def find_project_root(path):
-    """The nearest folder at or above `path` that is a project (project.find_root), or None."""
-    return project.find_root(path)
 
 
 def res_path(path, project_root):
@@ -472,10 +467,18 @@ def light_image(sprite):
 
 
 def _target(sprite, source_path, root):
-    """(export name, absolute folder, dir res path); ExportError for a bad name or folder."""
+    """(export name, absolute folder, dir res path); ExportError for a bad name or folder, or two
+    color variants whose scenes would be one file (`red`'s front scene and `red-front`'s own)."""
     name = export_name(sprite, source_path)
     if not NAME_RE.match(name):
         raise ExportError(f"export name '{name}' may only contain a-z, 0-9, '-' and '_'")
+    written = {}  # scene name -> the variant that writes it
+    for edition, v in editions(sprite, name):
+        for scene_name, _ in scene_names(sprite, edition):
+            if scene_name in written:
+                raise ExportError(f"color variants '{written[scene_name]}' and '{v['name']}' would both write "
+                                  f"{scene_name}.tscn; rename one of them")
+            written[scene_name] = v["name"] if v else None
     return (name, *export_folder(root, sprite.export["dir"]))
 
 

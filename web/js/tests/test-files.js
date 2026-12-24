@@ -62,6 +62,12 @@ describe('files: names and the export plan (mirror spritelib)', () => {
   });
   it('reports duplicate slugs, invalid names, bad folders and empty exports like the backend', () => {
     assert.ok(/both export as x-cloud-1/.test(exportPlan(docWith(['Cloud 1', 'cloud_1', 'Cloud-1'], { name: 'x', mode: 'layers' }), 'a.tqsprite').error));
+    // Two color variants with one scene file: red's front scene and red-front's own.
+    const room = docWith(['Sky', 'Tree'], { name: 'x', mode: 'layers', scene: true });
+    room.variants = [{ name: 'red', map: {} }, { name: 'red-front', map: {} }];
+    assert.equal(exportPlan(room, 'a.tqsprite').error, null, 'no front scene');
+    room.layers[1].front = true;
+    assert.ok(/both write x@red-front\.tscn/.test(exportPlan(room, 'a.tqsprite').error));
     assert.ok(exportPlan(docWith(['A'], { name: 'Bad Name' }), 'a.tqsprite').error);
     assert.ok(exportPlan(docWith(['A'], { name: 'x', dir: 'a/../b' }), 'a.tqsprite').error);
     const doc = docWith(['A'], { name: 'x' });
