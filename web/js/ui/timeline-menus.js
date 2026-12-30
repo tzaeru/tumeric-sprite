@@ -124,6 +124,8 @@ export function layerMenu(at, l) {
     { label: 'Guide layer (never in the game)', checked: F.isGuide(layer), hint: 'A guide is shown faded, may hold any colors and is never exported', action: () => A.toggleGuide(l) },
     // Only a project with moods makes Light layers (one a sprite already has keeps its badge).
     ...(ed.project.moods ? [{ label: 'Light layer (lit in a mood)', checked: !!layer.light, hint: 'A guide layer whose drawn pixels stay lit in a mood (Moods…): a window at night, a lamp. A room exports it as light.png', action: () => A.setLight(l, !layer.light) }] : []),
+    // The same for the Glow layers of a project whose game reads strips.
+    ...(ed.project.strips ? [{ label: 'Glow layer (shines in the game)', checked: !!layer.glow, hint: 'A guide layer whose pixels shine by themselves in the dark: eyes, embers, a lit window. It is written as a strip of its own, name.glow.png', action: () => A.setGlow(l, !layer.glow) }] : []),
     'sep',
     { label: 'Delete layer', danger: true, disabled: ed.doc.layers.length <= 1, action: () => A.deleteLayer(l) },
   ]);
@@ -321,7 +323,7 @@ export function promptNewTag(mode = null) {
     input.addEventListener('input', () => { err.textContent = ''; input.classList.remove('invalid'); });
   }
   sync();
-  popover(frameRect(from), 'New animation', 'Each one becomes an animation in Godot (idle, walk, talk…)', [
+  popover(frameRect(from), 'New animation', ed.doc.exportSettings.mode === 'strip' ? 'A name for some of the frames (the strip has all of them, one after another)' : 'Each one becomes an animation in Godot (idle, walk, talk…)', [
     name, seg, newRow, note, err,
     actions(button('Cancel', closePopup), button('Create', create, 'primary'))]);
 }

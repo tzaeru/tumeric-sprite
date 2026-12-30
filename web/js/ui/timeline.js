@@ -96,7 +96,9 @@ function layerHead(layer, li) {
     const pct = Math.round((layer.opacity / 255) * 100);
     badges += `<input type="range" class="tl-opacity" min="0" max="255" step="1" value="${layer.opacity}" data-l="${li}" title="Guide opacity ${pct}% (only in the editor)" aria-label="Guide layer opacity">`;
   }
-  badges += layer.light
+  badges += layer.glow
+    ? `<button type="button" class="tl-badge tl-guide tl-light on" data-act="glow" aria-pressed="true" title="Glow layer: what is drawn on it shines by itself in the game; it is written as a strip of its own (name.glow.png) — click to make it a plain guide layer">Glow</button>`
+    : layer.light
     ? `<button type="button" class="tl-badge tl-guide tl-light on" data-act="light" aria-pressed="true" title="Light layer: where it is drawn the room keeps its colors in a mood${ed.project.moods ? ' (Moods…)' : ''}; a room exports it as light.png, never into its sheets — click to make it a plain guide layer">Light</button>`
     : guide
     ? `<button type="button" class="tl-badge tl-guide on" data-act="guide" aria-pressed="true" title="Guide layer: ${layer.reference ? 'shown faded, any colors, ' : ''}never in the game — click to make it a normal layer in the game">Guide</button>`
@@ -722,6 +724,7 @@ function onClick(e) {
   if (act === 'visible' && e.altKey) shortcuts.run('layer.solo', { layer: l });
   else if (act === 'guide') A.toggleGuide(l);
   else if (act === 'light') A.setLight(l, false);
+  else if (act === 'glow') A.setGlow(l, false);
   else if (act === 'proposal-visible') A.toggleProposalProp(l, 'visible');
   else if (act === 'proposal-game') A.toggleProposalProp(l, 'inGame');
   else A.toggleLayerProp(l, act);

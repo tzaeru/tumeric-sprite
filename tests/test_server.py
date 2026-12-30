@@ -240,7 +240,8 @@ class ServerTest(ApiCase):
             "skip_dirs": [".git", ".godot", "addons", "pixel-tool", "storyboard", "build", "export"],
             "untitled": {"w": 32, "h": 32}, "default_preset": "sprite",
             "rooms": dict(ROOMS, overlay=dict(ROOMS["overlay"], pickup=None)),
-            "moods": {"dir": "art/moods", "fade_ms": 800, "hint": None}, "warnings": []})
+            "moods": {"dir": "art/moods", "fade_ms": 800, "hint": None}, "strips": None, "godot_files": True,
+            "warnings": []})
         # The file is read as it is now: its own palette, folders and sizes, and what it gets wrong
         # left at the default.
         self.write("art/own.gpl", "GIMP Palette\n10 20 30 Ink\n200 210 220 Paper\n")
@@ -1195,7 +1196,7 @@ class PlainProjectTest(ApiCase):
             "name": os.path.basename(self.root), "root": os.path.realpath(self.root), "godot": False, "config": None,
             "palette": "tumeric-256.gpl", "ramps": {"size": 5, "count": 50}, "sprites_dir": "sprites",
             "export_dir": "sprites/export", "skip_dirs": [".git", ".godot", "addons"], "untitled": {"w": 32, "h": 32},
-            "default_preset": "sprite", "rooms": None, "moods": None, "warnings": []})
+            "default_preset": "sprite", "rooms": None, "moods": None, "strips": None, "godot_files": True, "warnings": []})
         self.assertEqual([(p["id"], p["w"], p["h"], p["export"], p.get("layer")) for p in presets], [
             ("sprite", 32, 32, {"mode": "sprite"}, None), ("character", 64, 64, {"mode": "sprite", "scene": True}, None),
             ("icon", 16, 16, {"mode": "sprite"}, None),

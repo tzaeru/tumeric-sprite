@@ -6,20 +6,27 @@
 // are made: project.rooms) and where Godot uses them now (in a Godot project), and which layers
 // bring their proposal along (In game on their proposal row). Settings live in the .tqsprite, so
 // changing them is an undoable edit. The words "room" and "player" are a project's with rooms;
-// without them the dialog speaks of backgrounds, scenes and characters.
+// without them the dialog speaks of backgrounds, scenes and characters. In a project whose game
+// reads strips there is that way too, and the only one when the project has no use for Godot; a
+// sprite's own way is always there.
 
 import * as api from '../api.js';
-import { exportPlan, exportDirProblem, slugify, cleanDir, NAME_RE, exportNameFor } from '../docio.js';
-import { project } from '../project.js';
+import { exportPlan, exportDirProblem, slugify, cleanDir, plainPath, baseName, NAME_RE, exportNameFor } from '../docio.js';
+import { newMode, project } from '../project.js';
 import { ICONS } from '../icons.js';
 import { plural } from '../util.js';
 import { openDialog, choiceCards } from './dialog-base.js';
 import { exportNow, regenerate, deleteStaleFiles, addToRoom } from './file-flow.js';
 import { copyButton, GODOT_PASTE_HINT } from './copy.js';
-import { problemsBox, editedBox, staleBox, usageList } from './godot-report.js';
+import { problemsBox, editedBox, staleBox, usageList, foreignBox, replacedBox } from './godot-report.js';
 import { h } from './dom.js';
 
-const modeChoices = () => [
+const modeChoices = (current) => [
+  {
+    value: 'strip',
+    title: 'A strip',
+    text: 'One picture with the frames side by side, name@4.png, for a game that reads its pictures itself. Glow layers go into a strip of their own.',
+  },
   {
     value: 'sprite',
     title: 'Whole sprite',
@@ -32,7 +39,7 @@ const modeChoices = () => [
       ? 'For rooms with depth. Every exported layer becomes its own sprite, so layers can be drawn in front of or behind the player.'
       : 'For backgrounds with depth. Every exported layer becomes its own sprite, so layers can be drawn in front of or behind the characters.',
   },
-];
+].filter((c) => c.value === current || (c.value === 'strip' ? project.strips : project.godot_files));
 
 const same = (a, b) => ['mode', 'name', 'dir', 'scene', 'auto'].every((k) => a[k] === b[k]);
 
@@ -69,6 +76,18 @@ function godotHint(plan, scene, frames = 2) {
   return out;
 }
 
+// The same for a strip.
+function stripHint(plan, frames) {
+  const speed = project.strips?.speeds[plan.name];
+  return [
+    [frames > 1 ? `The ${frames} frames lie side by side, all equally long; the number after the @ says how many there are. ` : 'One frame: the picture as it is. ',
+      'The game finds it by its name, so when the number of frames changes, the new file takes the place of the old one.'],
+    ...(speed ? [[`The game plays it at ${speed} frames a second, as the preview does with “In the game” on.`]] : []),
+    [plan.glow.length ? `What shines by itself (${plan.glow.join(', ')}) is written beside it as ` : 'To make something shine by itself, draw it on a Glow layer (the layer’s menu): it is written beside the picture as ',
+      [`${baseName(plan.files[0] ?? `${plan.name}.png`).replace(/\.png$/, '')}.glow.png`], '.'],
+  ];
+}
+
 const renderParts = (parts) => parts.map((p) => (Array.isArray(p) ? h('code', {}, p[0]) : p));
 
 // The layers that go into the game, top first (as the timeline lists them).
@@ -77,7 +96,7 @@ const gameLayers = (doc) => doc.layers.filter((l) => l.exported && !l.reference)
 export function openExportDialog(ed) {
   const doc = ed.doc;
   if (!doc) return null;
-  const draft = { mode: 'sprite', name: '', dir: project.export_dir, scene: false, auto: true, ...doc.exportSettings };
+  const draft = { mode: newMode(), name: '', dir: project.export_dir, scene: false, auto: true, ...doc.exportSettings };
   const front = new Map(doc.layers.map((l) => [l, !!l.front])); // the draft's "in front of characters"
   const stemName = exportNameFor(doc.path);
 
@@ -125,7 +144,7 @@ export function openExportDialog(ed) {
     usageBox.append(...[problemsBox(data.problems, { room: isRoom() }), usageList(data.usage)].filter(Boolean));
   };
 
-  const mode = choiceCards('ex-mode', modeChoices(), draft.mode, (v) => { draft.mode = v; update(); }, 'modes');
+  const mode = choiceCards('ex-mode', modeChoices(draft.mode), draft.mode, (v) => { draft.mode = v; update(); }, 'modes');
 
   let ctrl = null;
   const nameValid = () => !draft.name || NAME_RE.test(draft.name);
@@ -144,7 +163,8 @@ export function openExportDialog(ed) {
     const valid = nameValid() && !dirProblem;
 
     const layers = doc.layers.map((l) => ({ ...l, front: front.get(l) }));
-    const plan = exportPlan({ layers, exportSettings: draft, variants: doc.variants }, doc.path);
+    const plan = exportPlan({ layers, exportSettings: draft, variants: doc.variants, frames: doc.frames }, doc.path);
+    const strip = plan.mode === 'strip';
     if (dirProblem) {
       plan.error = 'No files can be written there: fix the folder above first';
       plan.dirRes = 'res://<folder>';
@@ -164,7 +184,13 @@ export function openExportDialog(ed) {
       };
       const units = [];
       const scenes = [];
-      for (const u of plan.units) {
+      if (strip) {
+        for (const f of plan.units[0].files) {
+          const glow = f.endsWith('.glow.png');
+          units.push(item(glow ? `What shines: ${plan.glow.join(', ')}` : 'All exported layers', baseName(f).slice(0, -4), '.png', plainPath(f)));
+        }
+      }
+      for (const u of strip ? [] : plan.units) {
         const from = u.layers.length === 1 && plan.mode === 'layers' ? `Layer “${doc.layers[u.layers[0]].name}”` : 'All exported layers';
         const withProposal = plan.mode === 'layers' && u.proposals?.length ? ' with its proposal flattened over it' : '';
         const li = item(`${from}${withProposal} → ${u.name}.png (sheet) + ${u.name}.tres (SpriteFrames)`, u.name, '.png · .tres', `${u.res}.tres`);
@@ -184,17 +210,19 @@ export function openExportDialog(ed) {
       }
       // One folder and one list for a whole sprite. A room: its scenes in the export folder, then
       // the folder named after it with every layer's files.
-      const group = (dirRes, rows) => [h('div', { class: 'ex-dirline' }, `${dirRes}/`), h('ul', { class: `ex-list${rows.length > 3 ? ' cols' : ''}` }, rows)];
+      const group = (dirRes, rows) => [h('div', { class: 'ex-dirline' }, `${strip ? plainPath(dirRes) : dirRes}/`), h('ul', { class: `ex-list${rows.length > 3 ? ' cols' : ''}` }, rows)];
       if (plan.unitsRes === plan.dirRes) files.append(...group(plan.dirRes, [...units, ...scenes]));
       else files.append(...(scenes.length ? group(plan.dirRes, scenes) : []), ...group(plan.unitsRes, units));
       const n = plan.files.length;
-      files.append(h('p', { class: 'ex-sub muted' }, plan.mode === 'layers'
+      files.append(h('p', { class: 'ex-sub muted' }, strip
+        ? `${plan.units[0].files.length === 1 ? 'One file' : 'Two files'}: ${plural(doc.frames.length, 'frame')}${doc.frames.length > 1 ? ' side by side' : ''}${plan.glow.length ? ', and the same for what shines' : ''}.`
+        : plan.mode === 'layers'
         ? `${n} files: one sprite per layer (${plan.units.length}), each a .png sheet + a .tres SpriteFrames${plan.scenes.length > 1 ? ', plus the two scenes' : draft.scene ? ', plus the scene' : ''}${plan.light ? ' and the light mask' : ''}.`
         : `${n} files: the .png sheet and the .tres SpriteFrames${draft.scene ? ', plus the scene' : ''}.`));
       if (plan.variants.length) {
         files.append(h('p', { class: 'ex-sub ex-variants' }, `And for each color variant (Sprite › Color variants…), the same files in its colors: ${plan.variants.map((v) => v.exportName).join(', ')}.`));
       }
-      files.append(h('p', { class: 'ex-sub ex-paste' }, GODOT_PASTE_HINT));
+      if (!strip) files.append(h('p', { class: 'ex-sub ex-paste' }, GODOT_PASTE_HINT));
     }
     if (plan.proposals?.length) {
       files.append(h('p', { class: 'ex-sub ex-proposals' }, `With their proposals (In game on): ${plan.proposals.map((n) => `“${n}”`).join(', ')} — the proposal pixels are flattened over the drawings in the exported image.`));
@@ -207,8 +235,11 @@ export function openExportDialog(ed) {
       files.append(h('p', { class: 'ex-sub muted' }, 'Not exported: ', plan.excluded.map((x) => `${x.name} (${x.why})`).join(', '), '.'));
     }
     hint.textContent = '';
-    for (const line of godotHint(plan, draft.scene, doc.frames.length)) hint.append(h('p', {}, renderParts(line)));
+    for (const line of strip ? stripHint(plan, doc.frames.length) : godotHint(plan, draft.scene, doc.frames.length)) hint.append(h('p', {}, renderParts(line)));
     if (project.rooms) hint.append(roomRow);
+    hintHead.textContent = strip ? 'How the game reads it' : 'How to use in Godot';
+    sceneRow.hidden = strip;
+    usageSection.hidden = strip;
 
     const layersMode = draft.mode === 'layers';
     frontSection.hidden = !layersMode;
@@ -277,8 +308,13 @@ export function openExportDialog(ed) {
     const warn = (r.usage_problems?.length || r.edited?.length || r.warnings?.length);
     result.className = `ex-result alert ${warn ? 'warn' : 'ok'}`;
     const onError = (text) => ctrl.setError(text);
-    result.append(h('p', { class: 'ex-wrote' }, h('span', { class: 'ex-ok-icon', html: ICONS.check }), `Wrote ${plural(r.files.length, 'file')}.`),
-      ...[problemsBox(r.usage_problems, { room: isRoom() }),
+    if (r.foreign?.length) {
+      result.className = 'ex-result alert warn';
+      result.append(foreignBox(r.foreign, { onError, onReplace: async () => { showResult(await exportNow()); } }));
+      return;
+    }
+    result.append(...[h('p', { class: 'ex-wrote' }, h('span', { class: 'ex-ok-icon', html: ICONS.check }), `Wrote ${plural(r.files.length, 'file')}.`),
+      replacedBox(r), problemsBox(r.usage_problems, { room: isRoom() }),
         editedBox(r.edited, { onError, onRegenerate: async (file) => { showResult(await regenerate(file)); loadUsage(); } }),
         staleBox(r.stale, {
           onError,
@@ -308,24 +344,27 @@ export function openExportDialog(ed) {
     }
   });
 
+  const sceneRow = h('label', { class: 'check' }, sceneIn, h('span', {}, h('b', {}, 'Also write a scene'), h('span', { class: 'muted' }, ` — a .tscn with an AnimatedSprite2D per sprite, ready to drop into a ${project.rooms ? 'room' : 'scene'}`)));
+  const hintHead = h('h3', {});
+  const usageSection = h('section', { class: 'ex-section' }, h('h3', {}, 'Used in Godot'), usageBox);
   ctrl = openDialog({
     title: 'Game export',
     cls: 'dlg-export',
     width: 640,
     body: [
-      h('div', { class: 'fld' }, h('span', { class: 'fld-label' }, 'What Godot gets'), mode.el),
+      h('div', { class: 'fld' }, h('span', { class: 'fld-label' }, project.strips ? 'What the game gets' : 'What Godot gets'), mode.el),
       h('div', { class: 'row2' },
         h('label', { class: 'fld' }, h('span', { class: 'fld-label' }, 'Name'), nameIn, nameErr,
           h('span', { class: 'fld-hint' }, draft.name ? 'File names start with this.' : `Empty: uses the file name (${stemName}).`)),
         h('label', { class: 'fld' }, h('span', { class: 'fld-label' }, 'Folder'), dirIn, dirErr,
           h('span', { class: 'fld-hint' }, `Inside the game project. Empty: ${project.export_dir}.`))),
       h('div', { class: 'checks' },
-        h('label', { class: 'check' }, sceneIn, h('span', {}, h('b', {}, 'Also write a scene'), h('span', { class: 'muted' }, ` — a .tscn with an AnimatedSprite2D per sprite, ready to drop into a ${project.rooms ? 'room' : 'scene'}`))),
+        sceneRow,
         h('label', { class: 'check' }, autoIn, h('span', {}, h('b', {}, 'Export on every save'), h('span', { class: 'muted' }, ' — otherwise only “Export now” writes the game files')))),
       frontSection,
       h('section', { class: 'ex-section' }, h('h3', {}, 'Files that will be written'), files),
-      h('section', { class: 'ex-section' }, h('h3', {}, 'How to use in Godot'), hint),
-      project.godot ? h('section', { class: 'ex-section' }, h('h3', {}, 'Used in Godot'), usageBox) : null,
+      h('section', { class: 'ex-section' }, hintHead, hint),
+      project.godot ? usageSection : null,
       result,
     ],
     focus: 'dialog',

@@ -5,7 +5,7 @@
     python3 tests/make_doc_screenshots.py --out /tmp/shots # somewhere else
     python3 tests/make_doc_screenshots.py --only editor,timeline [--headed]
 
-Needs nothing but this repository and `firefox` on PATH. It builds two throwaway projects, draws
+Needs nothing but this repository and `firefox` on PATH. It builds three throwaway projects, draws
 every sprite in them itself (plain scenes of bands and shapes in the bundled palette's colors; see
 "the sprites" below), starts server.py against each and drives headless Firefox at 1440x900 (the
 README's two shots: 1440x1000) with device pixel ratio 1:
@@ -13,6 +13,7 @@ README's two shots: 1440x1000) with device pixel ratio 1:
     plain   a Godot project without a tumeric-sprite.json, so every default and the bundled palette
     rooms   the same with a settings file that turns on rooms and moods (ROOM_SETTINGS), a base
             scene, a room scene that uses the meadow, and two moods
+    strips  no Godot project: a settings file that says so (STRIP_SETTINGS) and the PNG strips of a lantern
 
 Rerun it after UI changes: every shot waits for the state it shows and stops with a message naming
 the selector or state it could not reach (and leaves a screenshot of the page then).
@@ -35,6 +36,7 @@ the selector or state it could not reach (and leaves a screenshot of the page th
     rotate.png            Edit › Rotate by angle… on the door: what both methods make of it at 30°
     room-overlay.png      (rooms) the room overlay on the meadow: what scenes/meadow.tscn holds, and the
                           stand-in player half behind the tree
+    strips.png            (strips) the lantern opened from lantern@4.png, its glow in the timeline and the preview
     moods.png             (rooms) Sprite › Moods… on a den with a Light layer, the mood night picked
     readme-editor.png     for the README: the whole window with the meadow open, every layer in the timeline
     readme-everything.png (rooms) for the README: the meadow with its room overlay on, a color variant
@@ -63,7 +65,7 @@ from browser import Firefox, MarionetteError, WaitTimeout  # noqa: E402
 from fixtures import EDITOR_DIR, PROJECT_GODOT, Server  # noqa: E402
 
 sys.path.insert(0, EDITOR_DIR)
-from spritelib import godot, gpl, tqsprite  # noqa: E402
+from spritelib import godot, gpl, strips, tqsprite  # noqa: E402
 from spritelib.project import BUNDLED_PALETTE, CONFIG  # noqa: E402
 
 OUT_DIR = os.path.join(EDITOR_DIR, 'web', 'documentation', 'img')
@@ -97,6 +99,13 @@ ROOM_SETTINGS = {
     },
     'moods': {'dir': 'moods', 'fade_ms': 800, 'hint': 'The game shows it in a room whose mood is “{name}”.'},
 }
+
+# The strips project's: as in the documentation's example, with a speed for the lantern.
+STRIP_SETTINGS = {
+    'sprites_dir': 'assets/sprites', 'export_dir': 'assets/sprites', 'godot': False,
+    'strips': {'fps': 8, 'speeds': {'lantern': 7}},
+}
+LANTERN = 'assets/sprites/lantern@4.png'
 
 TOP = '#dialog-root > .dlg-backdrop:last-child .dlg'
 READY = ('!!(window.__editor && window.__editor.doc && window.__editor.palette'
@@ -418,6 +427,47 @@ def den_sprite():
         export={'mode': 'layers', 'name': 'den', 'dir': 'sprites/export', 'scene': True, 'auto': False})
 
 
+def lantern_sprite():
+    """A 24x32 lantern in 4 frames: an iron frame around a flame that leans and flickers; the flame and
+    the glass around it are on a Glow layer."""
+    W, H = 24, 32
+
+    def flame(x, y, lean, high):
+        up = (24 - y) / high  # 0 at the wick, 1 at the tip
+        return 0 <= up <= 1 and abs(x - 11.5 - lean * up * up) <= 3.2 * (1 - up) ** 0.7
+
+    def body(lean, high):
+        def paint(x, y):
+            if 1 <= y < 5 and inside(x, y, 11.5, 4.5, 4, 3.5) and not inside(x, y, 11.5, 4.5, 2.5, 2):
+                return IRON + 1  # the ring
+            if 5 <= y < 9 and abs(x - 11.5) <= 3 + (y - 5) * 1.6:
+                return IRON + (0 if y == 5 else 1 if x < 10 else 3)  # the roof
+            if 9 <= y < 27 and 4 <= x <= 19:
+                if x in (4, 5, 18, 19) or x == 11 and y < 11:
+                    return IRON + (1 if x < 6 else 3)
+                if y >= 25:
+                    return WOOD + 3
+                return AMBER + 1 if flame(x, y, lean, high) else TIMBER + (3 if (x + y) % 2 and y > 14 else 4)
+            if 27 <= y < 31 and abs(x - 11.5) <= 8 + (y > 28):
+                return IRON + (0 if y == 27 else 2 if x < 13 else 4)  # the foot
+            return None
+        return paint
+
+    def lit(lean, high):
+        def paint(x, y):
+            if not (6 <= x <= 17 and 9 <= y < 25):
+                return None
+            if flame(x, y, lean, high):
+                return GLOW + 1 if flame(x, y + 2, lean, high - 3) else SUN + 2
+            return SIENNA + 3 if glow(x, y, 11.5, 19, 1, 9) else None
+        return paint
+    poses = [(0, 12), (2, 11), (0, 13), (-2, 10)]
+    return tqsprite.Sprite(W, H, frames=[143] * 4, layers=[
+        tqsprite.Layer('Image', [0, 1, 2, 3], [drawing(W, H, body(*p)) for p in poses]),
+        tqsprite.Layer('Glow', [0, 1, 2, 3], [drawing(W, H, lit(*p)) for p in poses], reference=True, glow=True)],
+        export={'mode': 'strip', 'name': 'lantern', 'dir': 'assets/sprites'})
+
+
 def hex_color(index):
     return '#%02x%02x%02x' % tuple(COLORS[index][:3])
 
@@ -521,7 +571,15 @@ def rooms_project(project):
         '[node name="CollisionShape2D" type="CollisionShape2D" parent="Lantern"]', 'shape = SubResource("P")', '']))
 
 
-PROJECTS = {'plain': plain_project, 'rooms': rooms_project}
+def strips_project(project):
+    """A game that reads PNG strips: only the lantern's, as if it came from elsewhere (no .tqsprite)."""
+    write(project, CONFIG, json.dumps(STRIP_SETTINGS, indent=2) + '\n')
+    os.makedirs(os.path.join(project, 'assets', 'sprites'))
+    answer = strips.export(lantern_sprite(), os.path.join(project, 'lantern.tqsprite'), project)
+    assert not answer['foreign'] and not answer['warnings'], answer
+
+
+PROJECTS = {'plain': plain_project, 'rooms': rooms_project, 'strips': strips_project}
 
 
 # ---------------------------------------------------------------- page helpers
@@ -944,6 +1002,15 @@ def shot_moods(b, path):
     close_dialogs(b)
 
 
+def shot_strips(b, path):
+    open_page(b, 'index.html?file=' + LANTERN, 'assets/sprites/lantern.tqsprite')
+    wait(b, 'return document.querySelector(".pv-canvas").dataset.frame === "0"', what='the first frame in the preview')
+    b.click_on('.pv-stage')  # pause it, so the shot is the same every time
+    b.key('Home')
+    settle(b)
+    capture(b, path)
+
+
 def shot_readme_editor(b, path):
     try:
         b.set_viewport(WIDTH, README_HEIGHT)
@@ -1004,6 +1071,7 @@ SHOTS = [
     ('rotate', 'plain', shot_rotate),
     ('room-overlay', 'rooms', shot_room_overlay),
     ('moods', 'rooms', shot_moods),
+    ('strips', 'strips', shot_strips),
     ('readme-editor', 'plain', shot_readme_editor),
     ('readme-everything', 'rooms', shot_readme_everything),
 ]

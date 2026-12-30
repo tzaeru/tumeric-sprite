@@ -29,7 +29,7 @@ import os
 import re
 import secrets
 
-from . import godot, project
+from . import godot, project, strips
 from .godot import _esc, _read, _unescape, side_files
 from .tqsprite import FileCache, atomic_write, path_problem, project_files
 
@@ -228,6 +228,13 @@ def file_uid(path):
         return ""
 
 
+def output_paths(sprite, source_path, root):
+    """(folder, dir res path, [res paths]) of the game files that an export of the sprite writes,
+    Godot's or strips."""
+    module = strips if sprite.export["mode"] == strips.MODE else godot
+    return module.output_paths(sprite, source_path, root)
+
+
 class Outputs:
     """A saved sprite's game files: the current ones (what export() writes) and stale ones (an
     earlier export wrote them, the current one does not, into the export folder or a room's folder
@@ -240,7 +247,7 @@ class Outputs:
         self.animations = [a[0] for a in godot.animations(sprite)]
         self.error = None
         try:
-            folder, dir_res, files = godot.output_paths(sprite, source_path, self.root)
+            folder, dir_res, files = output_paths(sprite, source_path, self.root)
         except godot.ExportError as e:
             folder, dir_res, files, self.error = None, None, [], str(e)
         folders = [(folder, dir_res)] if folder else []

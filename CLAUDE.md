@@ -4,7 +4,7 @@ Tumeric Sprite: a palette-locked pixel editor with layers, an exposure-sheet tim
 
 ## Rules
 
-- **Generic by default.** Nothing in the code, tests, docs or screenshots names one project, its scenes, scripts or files. What a project needs to say about itself goes in its `tumeric-sprite.json` (`spritelib/project.py` has every key and default); a feature that needs to know a project's scenes (`rooms`, `moods`) is off until its settings turn it on, and the page then shows no trace of it.
+- **Generic by default.** Nothing in the code, tests, docs or screenshots names one project, its scenes, scripts or files. What a project needs to say about itself goes in its `tumeric-sprite.json` (`spritelib/project.py` has every key and default); a feature that only some projects have use for (`rooms`, `moods`, `strips`) is off until its settings turn it on, and the page then shows no trace of it.
 - **A project that sets its settings gets the same behaviour as before**, and no setting changes what an export writes: that depends only on the sprite and the files on disk. The marker `tumeric-sprite-editor`, the format name `tqsprite` and the `.tqsprite` extension are in every project's files; never change them.
 - **The art is the user's.** Never draw into a user's sprites or change them unless asked; machine-made pixels go on proposal layers. Tests and screenshots use synthetic sprites (bands, checkerboards, simple shapes), never a project's real art, and run in throwaway projects, never in a real one: always give a server `--project`.
 - `README.md` is the user's own text, short on purpose: keep additions to a line or two. The user documentation is `web/documentation/`, served at `/documentation/`.
@@ -48,10 +48,22 @@ Save writes the `.tqsprite`. While *Export on every save* is on (the default), i
 
 *Open* also lists `.aseprite` files and PNG images. Each opens as a copy, and Save writes a `.tqsprite` next to it.
 
+## Strips, for a game without Godot
+
+With the setting `strips` on, the game reads its sprites as PNG strips and the editor works on those (`spritelib/strips.py`); `"godot": false` also hides every word about Godot. A third export mode, `strip`, writes them to the sprite's export folder, straight where the game reads them:
+
+    bat@4.png         four frames side by side (one frame: bat.png)
+    bat@4.glow.png    the same size: the Glow layers, what shines by itself; only when something is drawn on them
+    bat-red@4.png     a color variant (an @ is followed by the number of frames)
+
+- **Opening** a strip (`/api/open`, a link `/?file=art/bat@4.png`) gives its `.tqsprite` when it has one, else a sprite with its exact pixels. Off-palette or half-transparent ones are reported (`unlike`) and the page asks; so it does when the strip is not what its sprite makes (`strip.differs`). A strip of another frame count is found by its name.
+- **Ownership** as above, with one difference: a target that is not this sprite's own, or was changed since, can be taken over once the user agrees. The export then writes nothing and lists `foreign`; `replace=1` (`export --replace`) writes and first copies each picture that goes into `replaced` in the recovery folder. A PNG that already shows the same pixels is left as it is, unasked. Files of another sprite that still exists are an error.
+- **One strip of a name**: other frame counts of it, and a glow with nothing in it any more, are deleted once the new files are there.
+
 ## Command line
 
     python3 sprite_tool.py info sprites/lamp.tqsprite       # canvas, frames, layers and their drawings (and proposals), animations, outputs
-    python3 sprite_tool.py export sprites/*.tqsprite        # write the game files, as Save does
+    python3 sprite_tool.py export sprites/*.tqsprite        # write the game files, as Save does; --replace: strips over PNGs it did not make
     python3 sprite_tool.py check sprites/*.tqsprite         # format, off-palette or half-transparent pixels, unwritable export; exit 1 on problems
     python3 sprite_tool.py import sprites/lamp.aseprite     # .tqsprite next to it; --force replaces one
     python3 sprite_tool.py to-aseprite sprites/lamp.tqsprite -o /tmp/lamp.aseprite   # never over an existing file
@@ -66,7 +78,7 @@ JSON written only by the Python side (server and command line) in one canonical 
     width, height     canvas size in pixels
     palette           "tumeric-256.gpl"                    the project's palette file, as the settings name it
     frames[]          { duration }                        milliseconds
-    layers[]          { name, visible, locked, export, front, reference, light?, opacity, proposal?, cels, drawings }   bottom layer first
+    layers[]          { name, visible, locked, export, front, reference, light?, glow?, opacity, proposal?, cels, drawings }   bottom layer first
       proposal        { visible, game }                   only for a layer with a proposal layer
       cels[]          one per frame: index into drawings, or null for nothing
       drawings[]      { x, y, w, h, rgba, proposal? }     cropped image; rgba = base64 of zlib-compressed RGBA
@@ -80,12 +92,13 @@ How the keys map to the editor's names:
 - `reference` is a Guide layer, and `opacity` is how faded it shows. A layer with `export: false` also shows as Guide.
 - `front` is *In front of characters*.
 - `light: true` marks the one Light layer (always a Guide layer, written only on it): where a room keeps its colors in a mood. Save writes its first frame, white with its alpha, as `<name>/light.png` beside a room's layer files; *Add to room scene* sets it as the room root's `rooms.light_property` when the root has none. The page offers the Light layer only in a project with `moods`.
+- `glow: true` marks a Glow layer (a Guide layer too, any number of them): the mode `strip` writes their pixels as `<name>.glow.png`. Only what is drawn on the other layers can shine. The page offers it only in a project with `strips`.
 - `proposal` on a layer is its proposal layer: machine-made pixels kept apart from the hand-drawn ones, on a row of their own under the layer. `visible` is its eye and `game` is its *In game* switch: the export flattens the proposals over their drawings only when it is on (and the layer is exported). The pixels are the `proposal` of each drawing, so they follow it through linked frames. A sprite without proposal layers has no `proposal` keys at all, so its text is what it always was.
 - `tags` are animations. `direction` is `forward`, `reverse` or `pingpong`.
 - `variants` are color variants (*Sprite › Color variants…*): the same drawing with the palette colors of `map` swapped; a color it leaves out stays. The export writes each one's own files, `<name>@<variant>.png`, `.tres` and `.tscn` (a room: `<name>@<variant>/` and its scenes), beside the sprite's; the scene's root node is `<name>_<variant>`, as Godot allows no `@` in node names. Written only when there are some.
-- `mode` is `sprite` (Whole sprite) or `layers` (Each layer separately). An empty `name` means the file name, and `scene` and `auto` are the two checkboxes. The editor writes the project's `export_dir` into every new sprite as its `dir`; a file without one gets `sprites/export`.
+- `mode` is `sprite` (Whole sprite), `layers` (Each layer separately) or `strip` (A strip). An empty `name` means the file name, and `scene` and `auto` are the two checkboxes. The editor writes the project's `export_dir` into every new sprite as its `dir`; a file without one gets `sprites/export`.
 
-Frames whose cels hold the same index are linked. Saving crops drawings and proposals to their pixels, drops unused drawings and empty proposals and numbers the rest by first use. Outside Guide layers, pixels should be palette colors with alpha 0 or 255; `check` reports any that are not, in proposals only when they are in the game. Unknown keys are dropped with a warning, and a newer `version` is refused. Proposal pixels on a layer without a proposal layer give it one (not in the game), with a warning. Aseprite copies get each proposal layer as a layer of its own, `<layer> (proposal)`, right above its layer.
+Frames whose cels hold the same index are linked. Saving crops drawings and proposals to their pixels, drops unused drawings and empty proposals and numbers the rest by first use. Outside Guide layers (in a strip in its Glow layers too), pixels should be palette colors with alpha 0 or 255; `check` reports any that are not, in proposals only when they are in the game. Unknown keys are dropped with a warning, and a newer `version` is refused. Proposal pixels on a layer without a proposal layer give it one (not in the game), with a warning. Aseprite copies get each proposal layer as a layer of its own, `<layer> (proposal)`, right above its layer.
 
 ## Code
 
@@ -94,6 +107,7 @@ Frames whose cels hold the same index are linked. Saving crops drawings and prop
     spritelib/          shared by both, and imported by other tools, so it stays self-contained in its folder:
                         project (the project's root and its settings, tumeric-sprite.json; every default lives here),
                         tqsprite (model, validation, canonical JSON, path rules, file cache), godot (export),
+                        strips (PNG strips and their glow: read as a sprite, export),
                         scenes (Used in Godot, old files, Add to room scene), overlay (a room scene's walkable area,
                         exits, entrances, NPCs and the player, in canvas pixels, for the room overlay), moods (a
                         project's mood files: list, read, write keeping other keys, delete), aseprite, png,
@@ -102,7 +116,7 @@ Frames whose cels hold the same index are linked. Saving crops drawings and prop
       project (the server's /api/project answer: settings and which optional features are on),
       doc, frames, history, codec, palette, pixels, selection, edit-ops, sprite-ops, reference, variants,
       rotate (turning pixels by any angle: 'smooth', the default, and 'shear', which keeps every pixel),
-      moods (a mood's map by #rrggbb, the 4x4 light and dither-in rule),
+      moods (a mood's map by #rrggbb, the 4x4 light and dither-in rule), glow (the preview's light),
       proposal (proposal layers; writeProposal is the hook for generated pixels),
       propose-fill (Propose fill's mask, sources and engine request): model and edit logic
       propose/          fill engines for Propose fill: the registry and contract (engine.js), runEngine
@@ -129,7 +143,7 @@ Conventions:
 
 - Python 3.8+ standard library only. Vanilla JS with no dependencies or CDN.
 - Format logic lives in `spritelib`. Only Python writes `.tqsprite`: the page sends JSON, and the server validates and normalizes it.
-- Where the game files go is decided in one place, `godot.units` (a unit is a path inside the export folder: `<name>`, or `<name>/<name>-<layer>` for a room's layer); `exportPlan` in `web/js/docio.js` mirrors it for the dialogs. Everything is relative to the sprite's own `export.dir`: nothing may assume `sprites/export`, which is only the default for new sprites.
+- Where the game files go is decided in one place, `godot.units` (a unit is a path inside the export folder: `<name>`, or `<name>/<name>-<layer>` for a room's layer); `exportPlan` in `web/js/docio.js` mirrors it for the dialogs (and `strips.file_names` for strips). Everything is relative to the sprite's own `export.dir`: nothing may assume `sprites/export`, which is only the default for new sprites.
 - Generated files carry the marker (PNG text `Software`, `metadata/generator`) and the content hash (PNG text `Hash`, `metadata/generator_hash`). The ownership guard, the edited-file check and Regenerate rely on both. The export may depend only on the sprite and the UIDs on disk, and its text must match what Godot 4.8 writes (`test_godot.py` checks; the files need Godot 4.6 or newer), so re-exports are byte-identical.
 - Every document change goes through `history`; a stroke is one undo step. Every key lives in `shortcuts.js`.
 - UI text says drawing, frame, linked, animation and Guide layer, never cel or tag.

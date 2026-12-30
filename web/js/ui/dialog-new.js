@@ -10,18 +10,17 @@
 
 import * as api from '../api.js';
 import { createDoc } from '../doc.js';
-import { exportPlan, baseName, dirName, stemOf, cleanDir, exportNameFor } from '../docio.js';
-import { project } from '../project.js';
+import { exportPlan, baseName, dirName, stemOf, cleanDir, exportNameFor, plainPath } from '../docio.js';
+import { newMode, project } from '../project.js';
 import { openDialog, field, choiceCards } from './dialog-base.js';
 import { guardUnsaved, startDoc } from './file-flow.js';
-import { intProblem } from '../util.js';
+import { intProblem, plural } from '../util.js';
 import { h, numberText } from './dom.js';
 
 // The size presets: the project's, then Custom. (A whole sprite with a scene, as characters and
 // props have: its AnimatedSprite2D stands on its feet, origin at the bottom centre, and keeps
 // playing when an animation is renamed.)
-const CUSTOM = { id: 'custom', title: 'Custom', w: null, h: null, text: '', export: { mode: 'sprite' } };
-const presets = () => [...project.presets, CUSTOM];
+const presets = () => [...project.presets, { id: 'custom', title: 'Custom', w: null, h: null, text: '', export: { mode: newMode() } }];
 
 export const MAX_SIZE = 4096;
 export const sizeOk = (...sides) => sides.every((v) => Number.isInteger(v) && v >= 1 && v <= MAX_SIZE);
@@ -53,7 +52,7 @@ function pathPicker({ name = '', folder = recentFolder(), planFor, exact = false
       return;
     }
     const dir = plan.dirRes + '/';
-    files.append(h('span', { class: 'np-dir' }, dir), ...plan.files.map((f) => h('code', {}, f.slice(dir.length))));
+    files.append(h('span', { class: 'np-dir' }, plan.mode === 'strip' ? plainPath(dir) : dir), ...plan.files.map((f) => h('code', {}, f.slice(dir.length))));
   };
 
   const refresh = () => {
@@ -101,7 +100,8 @@ function pathPicker({ name = '', folder = recentFolder(), planFor, exact = false
   return state;
 }
 
-const fakeDoc = (layers, exportSettings) => ({
+const fakeDoc = (layers, exportSettings, frames) => ({
+  frames: Array(frames).fill({}),
   layers: layers.map((name) => ({ name, exported: true, reference: false })),
   exportSettings,
 });
@@ -125,8 +125,11 @@ export const presetInfo = (id) => presets().find((p) => p.id === id) ?? null;
 
 // ---------- New sprite ----------
 // opts.preset: the size preset to start with (the start panel's New buttons); default: the one
-// used last, or else the project's default preset.
+// used last, or else the project's default preset. opts.name, folder, frames: of a strip that is not
+// there yet (a link to it, file-flow.js): the sprite starts with so many frames, and its strip goes
+// into that folder.
 export function openNewDialog(ed, opts = {}) {
+  const frames = opts.frames ?? 1;
   const PRESETS = presets();
   let preset = presetInfo(opts.preset ?? lastPreset) ?? presetInfo(project.default_preset) ?? PRESETS[0];
   const wIn = h('input', { type: 'number', min: 1, max: MAX_SIZE, value: lastCustom[0], class: 'num', 'aria-label': 'Width' });
@@ -143,10 +146,13 @@ export function openNewDialog(ed, opts = {}) {
   // A room's sprite exports under the room's name even when the source file had to get another
   // one (forest-2.tqsprite still writes forest-*.png), so the files line up with the scene.
   const settingsFor = (p, path) => ({
-    mode: p.export.mode, scene: !!p.export.scene, auto: true, dir: project.export_dir,
+    mode: p.export.mode, scene: !!p.export.scene, auto: true, dir: opts.folder || project.export_dir,
     name: room?.name ?? exportNameFor(path),
   });
-  const picker = pathPicker({ planFor: (path) => exportPlan(fakeDoc([preset.layer ?? 'Layer 1'], settingsFor(preset, path)), path) });
+  const picker = pathPicker({
+    name: opts.name, folder: opts.folder,
+    planFor: (path) => exportPlan(fakeDoc([preset.layer ?? 'Layer 1'], settingsFor(preset, path), frames), path),
+  });
 
   const size = () => (preset.id === 'custom' ? [Number(wIn.value), Number(hIn.value)] : [preset.w, preset.h]);
 
@@ -221,7 +227,8 @@ export function openNewDialog(ed, opts = {}) {
   const body = [
     roomField,
     picker.el,
-    h('div', { class: 'fld' }, h('span', { class: 'fld-label' }, 'Size'), cards.el, sizeErr),
+    h('div', { class: 'fld' }, h('span', { class: 'fld-label' }, 'Size'), cards.el, sizeErr,
+      frames > 1 ? h('span', { class: 'fld-hint np-frames' }, `Of each frame. The sprite starts with ${plural(frames, 'empty frame')}.`) : null),
     picker.summary,
   ];
   let ctrl = null;
@@ -252,7 +259,7 @@ export function openNewDialog(ed, opts = {}) {
           if (!picker.path || !sizeOk(...size())) return false;
           if (!(await guardUnsaved())) return false;
           const [w, hh] = size();
-          const doc = createDoc(w, hh, { layers: 1, path: picker.path, exportSettings: settingsFor(preset, picker.path) });
+          const doc = createDoc(w, hh, { layers: 1, frames, path: picker.path, exportSettings: settingsFor(preset, picker.path) });
           doc.layers[0].name = preset.layer ?? 'Layer 1';
           lastPreset = preset.id;
           lastFolder = picker.folder();
@@ -279,7 +286,7 @@ export function askSavePath(ed) {
     planFor: (path) => {
       const ex = { ...doc.exportSettings };
       if (!ex.name || ex.name === 'untitled') ex.name = exportNameFor(path);
-      return exportPlan({ layers: doc.layers, exportSettings: ex, variants: doc.variants }, path);
+      return exportPlan({ layers: doc.layers, exportSettings: ex, variants: doc.variants, frames: doc.frames }, path);
     },
   });
   let ctrl = null;
@@ -293,7 +300,7 @@ export function askSavePath(ed) {
     cls: 'dlg-new dlg-saveas',
     width: 560,
     body: [
-      h('p', { class: 'dlg-lead' }, 'Give the sprite a name. Saving writes the source file and the game files Godot loads.'),
+      h('p', { class: 'dlg-lead' }, `Give the sprite a name. Saving writes the source file and the game files ${project.godot_files ? 'Godot loads' : 'the game reads'}.`),
       picker.el,
       picker.summary,
     ],
@@ -335,7 +342,7 @@ export function askSaveAs(ed, { canRename = false } = {}) {
     name: stemOf(current),
     folder: dirName(current) || recentFolder(),
     exact: true,
-    planFor: (path) => exportPlan({ layers: doc.layers, exportSettings: { ...doc.exportSettings, name: exportName(path) }, variants: doc.variants }, path),
+    planFor: (path) => exportPlan({ layers: doc.layers, exportSettings: { ...doc.exportSettings, name: exportName(path) }, variants: doc.variants, frames: doc.frames }, path),
   });
   const used = h('p', { class: 'fld-hint sa-used', hidden: true });
   const filesRow = h('div', { class: 'sa-files-row', hidden: true },
@@ -355,7 +362,7 @@ export function askSaveAs(ed, { canRename = false } = {}) {
       if (!filesTouched) filesIn.checked = false;
     }
   }, (e) => {
-    used.textContent = `Could not check where Godot uses the game files: ${e.message}`;
+    used.textContent = `Could not check ${project.godot_files ? 'where Godot uses the game files' : 'what uses the game files'}: ${e.message}`;
     used.hidden = false;
   }).finally(() => {
     usageDone = true;
@@ -369,7 +376,7 @@ export function askSaveAs(ed, { canRename = false } = {}) {
     hint.textContent = !renameIn.checked
       ? `${baseName(current)} stays. The copy writes its own game files: two sprites cannot share them.`
       : filesIn.checked ? 'The game files get the new name. The old ones are deleted, except those something in the project still uses.'
-        : 'The game files keep their names and UIDs, so scenes that use them keep working.';
+        : `The game files keep their names${doc.exportSettings.mode === 'strip' ? ': the game sees no difference' : ' and UIDs, so scenes that use them keep working'}.`;
     const same = !!picker.path && picker.path === current;
     picker.note.textContent = same ? ' — the current file: type another name' : picker.exists ? ' — exists: saving replaces it' : '';
     const btn = ctrl?.button('save');

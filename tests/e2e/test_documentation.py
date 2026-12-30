@@ -70,6 +70,9 @@ def test_documentation_page(browser, server):
                                 settings.CONFIG)
     assert not example.warnings, example.warnings
     assert example.rooms and example.moods and example.ramps and all(example.rooms['overlay'].values()), example.to_json()
+    example = settings.Settings('/project', json.loads(b.js('return document.getElementById("settings-strips-example").textContent')),
+                                settings.CONFIG)
+    assert not example.warnings and example.strips and not example.godot, example.warnings
 
     # Every link within the page has a target, and the section in view is marked.
     links = b.js('return [...document.querySelectorAll("a[href^=\'#\']")].map((a) => a.hash.slice(1))')

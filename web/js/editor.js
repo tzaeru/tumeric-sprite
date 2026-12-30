@@ -68,7 +68,7 @@ export function createEditor() {
       ed.history = new History(ed);
       ed.frame = 0;
       ed.frameSel = { from: 0, to: 0 };
-      ed.layer = Math.max(0, doc.layers.length - 1);
+      ed.layer = Math.max(0, doc.layers.findLastIndex((l) => !l.glow)); // the top one that is no Glow layer
       ed.side = 'drawing';
       ed.selection = null;
       ed.playing = false;

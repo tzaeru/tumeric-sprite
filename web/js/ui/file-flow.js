@@ -33,6 +33,11 @@
 // Godot: scene problems (shown first, and the popover opens when new ones appear), files left as
 // they are because they were edited in Godot (Regenerate), the old files of earlier exports
 // (Delete unused old files) and, for rooms, "Add to room scene…".
+//
+// Strips (project.strips): a link to a strip opens its sprite, and a question comes first when the
+// game's picture is not what that sprite makes, or has colors the palette does not have. An export
+// that would replace pictures somebody else made writes nothing and says which (`foreign`):
+// settle() asks once, and after "Not now" the report keeps a Replace… button.
 
 import * as api from '../api.js';
 import * as shortcuts from '../shortcuts.js';
@@ -40,13 +45,14 @@ import { docFromJson, snapshotDoc, encodeSnapshot } from '../codec.js';
 import { strokeActive } from '../tools/index.js';
 import { pixelsWithFloating } from '../selection.js';
 import {
-  openPath, saveDoc, setUrlFile, rememberRecent, forgetRecent, baseName, fileLabel, exportNameFor,
+  openPath, saveDoc, setUrlFile, rememberRecent, forgetRecent, baseName, dirName, fileLabel, exportNameFor, parseStrip,
+  plainPath,
 } from '../docio.js';
 import { ICONS } from '../icons.js';
 import { plural, openErrorText } from '../util.js';
 import { setSaveStatus } from './topbar.js';
 import { ask, askReplace, formatTime } from './dialog-base.js';
-import { askSavePath, askSaveAs } from './dialog-new.js';
+import { askSavePath, askSaveAs, openNewDialog } from './dialog-new.js';
 import { openRoomDialog } from './dialog-room.js';
 import { $, h } from './dom.js';
 
@@ -60,7 +66,8 @@ let saving = null; // the save in progress
 let queued = null; // the one follow-up save asked for while it runs
 let lastReport = null; // {text, kind, details} of the last save, shown again when clean
 // doc -> {confirmReplace: path, isNew, deferred: {key, mtime} (a recovery copy kept by "Not
-// now"), discarded (its changes were thrown away: post no recovery for it)}
+// now"), discarded (its changes were thrown away: post no recovery for it), notNow (the pictures
+// that stay in the game for now, see settle)}
 const meta = new WeakMap();
 const recovery = { doc: null, key: null, id: null, time: 0, busy: null }; // what was posted last
 
@@ -240,7 +247,44 @@ async function put(doc, path, opts = {}) {
   report(res, prevPath);
   if (banner && banner.res.path !== doc.path) hideBanner(); // saved as another file
   updateBanner();
+  if (res.export) res.export = await settle(doc, res.export);
   return res;
+}
+
+// The answer of an export (ex), after asking about the pictures in the game that doc did not make,
+// if there are any: Replace exports again with them allowed. Asks once a session, or again when
+// insist is set or they are others.
+async function settle(doc, ex, insist = false) {
+  if (!ex.foreign?.length || ed.doc !== doc) return ex;
+  const m = docMeta(doc);
+  const key = JSON.stringify(ex.foreign);
+  if (m.notNow === key && !insist) return ex;
+  const many = ex.foreign.length > 1;
+  const choice = await ask({
+    title: many ? 'Replace the game’s pictures?' : 'Replace the game’s picture?',
+    icon: 'warn',
+    message: h('span', {}, 'The sprite is saved. To show it, the game’s ', many ? 'files have' : 'file has', ' to be replaced:'),
+    detail: [h('ul', { class: 'fr-list' }, ex.foreign.map((f) => h('li', {}, h('code', {}, plainPath(f.file)), ` — ${f.why}`))),
+      h('p', {}, `A copy of the old ${many ? 'pictures' : 'picture'} is kept, and from then on saving writes ${many ? 'these files' : 'this file'} without asking.`)],
+    buttons: [
+      { label: 'Not now', value: null },
+      { label: 'Replace', value: 'replace', kind: 'primary', default: true },
+    ],
+    cls: 'dlg-foreign',
+    width: 520,
+  });
+  if (ed.doc !== doc) return ex;
+  m.notNow = choice === 'replace' ? null : key;
+  if (choice !== 'replace') {
+    ed.status('The game still shows the old picture — Replace… in the save details puts this one there', 'warn');
+    return ex;
+  }
+  const r = await exportAnswer(doc.path, null, true);
+  if (ed.doc === doc) {
+    reportExport(doc, r, `Exported ${doc.path}`);
+    if (!r.error) ed.status(`The game has ${r.files.map(baseName).join(' and ')} now${r.copies?.length ? ' — the old picture is kept (see the save details)' : ''}`);
+  }
+  return r;
 }
 
 async function fileEntry(path) {
@@ -351,7 +395,11 @@ function reportDetails(doc, title, ex, warnings = ex?.warnings ?? []) {
     staleResult: null,
     path: doc.path,
     room: canAddToRoom(doc),
-    actions: { regenerate, deleteStale: deleteStaleFiles, addToRoom },
+    strip: doc.exportSettings?.mode === 'strip',
+    foreign: ex?.foreign ?? [],
+    removed: ex?.removed ?? [],
+    copies: ex?.copies ?? [],
+    actions: { regenerate, deleteStale: deleteStaleFiles, addToRoom, replace: exportNow },
   };
 }
 
@@ -361,6 +409,7 @@ function noteText(details) {
   const n = (k) => details[k]?.length ?? 0;
   const kept = details.renamed?.kept?.length ?? 0; // after a rename, old files something uses
   const text = [
+    n('foreign') && 'not in the game yet',
     n('problems') && `${plural(n('problems'), 'problem')} in Godot`,
     n('edited') && `${n('edited')} kept (edited in Godot)`,
     n('stale') && plural(n('stale'), 'old file'),
@@ -398,7 +447,7 @@ function report(res, from = res.path) {
     ed.status(`${renamed ? done : 'Saved'}, but the export failed: ${ex.error}`, 'error');
   } else {
     const n = ex.files.length;
-    showReport({ text: `${head} · exported ${plural(n, 'file')}${notes.text}`, kind: notes.warn ? 'warn' : 'ok', details });
+    showReport({ text: `${head}${details.foreign.length ? '' : ` · exported ${plural(n, 'file')}`}${notes.text}`, kind: notes.warn ? 'warn' : 'ok', details });
     ed.status(details.problems.length ? `${done} — ${plural(details.problems.length, 'Godot scene problem')}: see the save details`
       : `${done}${n ? ` and exported ${plural(n, 'file')}` : ''}`, notes.warn ? 'warn' : 'info');
   }
@@ -411,12 +460,12 @@ function reportExport(doc, r, title, forceOpen = false) {
   const notes = noteText(details);
   showReport(r.error
     ? { text: 'Export failed', kind: 'error', details }
-    : { text: `Exported ${plural(n, 'file')}${notes.text}`, kind: notes.warn ? 'warn' : 'ok', details }, forceOpen);
+    : { text: `${details.foreign.length ? 'Not exported' : `Exported ${plural(n, 'file')}`}${notes.text}`, kind: notes.warn ? 'warn' : 'ok', details }, forceOpen);
   if (r.error) ed.status(`Export failed: ${r.error}`, 'error');
 }
 
 // POST /api/export; a request that fails comes back as an export error.
-const exportAnswer = (path, regenerateFile = null) => api.exportSprite(path, regenerateFile)
+const exportAnswer = (path, regenerateFile = null, replace = false) => api.exportSprite(path, regenerateFile, replace)
   .catch((e) => ({ files: [], warnings: [], error: e.message }));
 
 // Writes the game files now. The export reads the saved file, so unsaved changes are saved first
@@ -436,7 +485,7 @@ export async function exportNow() {
   const r = await exportAnswer(doc.path);
   if (ed.doc !== doc) return r;
   reportExport(doc, r, `Exported ${doc.path}`);
-  return r;
+  return settle(doc, r, true);
 }
 
 // Overwrites a game file that was edited in Godot (it keeps its UID) by exporting the saved
@@ -471,7 +520,7 @@ export async function deleteStaleFiles(files) {
     d.problems = (d.problems ?? []).filter((p) => !(p.kind === 'stale' && gone.has(p.file)));
     d.staleResult = r;
     const notes = noteText(d);
-    lastReport.text = lastReport.text.split(' · ').filter((t) => !/^\d+ (problems? in Godot|kept \(|old files?( kept)?$|warnings?$)/.test(t)).join(' · ') + notes.text;
+    lastReport.text = lastReport.text.split(' · ').filter((t) => !/^(not in the game yet$|\d+ (problems? in Godot|kept \(|old files?( kept)?$|warnings?$))/.test(t)).join(' · ') + notes.text;
     if (lastReport.kind === 'warn' && !notes.warn) lastReport.kind = 'ok';
     setSaveStatus(lastReport.text, lastReport.kind, d, true);
   }
@@ -529,21 +578,93 @@ export async function guardUnsaved() {
 // Opens a project file (after the unsaved-changes guard). Resolves to the open response or null.
 // A missing .tqsprite that this tab created and never saved starts again from its template; a
 // recovery copy of a missing file is offered. opts.recovery: 'offer' (ask about a recovery copy)
-// or 'defer' (keep it for later without asking).
-export async function openFile(path, { guard = true, recovery: onRecovery = 'offer' } = {}) {
+// or 'defer' (keep it for later without asking). opts.picture: a strip itself, also when it has a
+// sprite. opts.link: the page was opened with this file (main.js), so a strips project says in a
+// dialog that it is not there.
+export async function openFile(path, { guard = true, recovery: onRecovery = 'offer', picture = false, link = false } = {}) {
   if (guard && !(await guardUnsaved())) return null;
   const prev = ed.doc;
   let res;
   try {
-    res = await openPath(ed, path);
+    res = await openPath(ed, path, (p) => askingOpen(p, picture));
   } catch (e) {
     if (prev && ed.doc === prev) docMeta(prev).discarded = false; // still here: keep it safe
     if (e.status === 404 && path.endsWith('.tqsprite') && (await startUnsaved(path, e.body?.recovery ?? null))) return null;
     ed.status(openErrorText(path, e.message), 'error');
+    if (link && e.status === 404 && ed.project.strips) offerMissing(path);
     throw e;
   }
+  if (!res) return null;
   afterOpen(res, onRecovery);
   return res;
+}
+
+// GET /api/open with the questions a strip may need (see the top of this file). null: cancelled.
+async function askingOpen(path, picture) {
+  let res = await api.openFile(path, { picture });
+  if (res.strip?.differs) {
+    const png = baseName(res.strip.path);
+    const choice = await ask({
+      title: 'Which one do you want to work on?',
+      icon: 'info',
+      message: h('span', {}, h('code', {}, png), ' in the game is not what ', h('code', {}, res.path), ' makes.'),
+      detail: `Another program may have changed the picture since, or the sprite was saved without exporting it. Whichever you open, nothing is replaced before you save${
+        res.recovery ? '. (There is unsaved work on the sprite, too.)' : '.'}`,
+      buttons: [
+        { label: 'Cancel', value: null, left: true },
+        { label: `Open the game’s ${png}`, value: 'picture' },
+        { label: `Open ${baseName(res.path)}`, value: 'sprite', kind: 'primary', default: true },
+      ],
+      cls: 'dlg-which',
+      width: 560,
+    });
+    if (!choice) return null;
+    if (choice === 'picture') res = await api.openFile(path, { picture: true });
+  }
+  if (!res.unlike) return res;
+  const { remapped, colors, semi } = res.unlike;
+  const has = [remapped && `${plural(remapped, 'pixel')} in ${plural(colors.length, 'color')} that the palette does not have`,
+    semi && `${plural(semi, 'half-transparent pixel')}`].filter(Boolean).join(' and ');
+  const choice = await ask({
+    title: 'Keep its colors?',
+    icon: 'info',
+    message: h('span', {}, h('code', {}, baseName(res.importedFrom)), ` has ${has}.`),
+    detail: [
+      colors.length ? h('div', { class: 'un-colors' }, colors.slice(0, 24).map((c) => h('span', { class: 'un-color', style: { background: c }, title: c })),
+        colors.length > 24 ? h('span', { class: 'muted' }, ` and ${colors.length - 24} more`) : null) : null,
+      h('p', {}, `Keep them, and saving gives the same picture back. Or change them to the nearest palette colors${semi ? ', where a half-transparent pixel becomes either solid or empty' : ''}.`),
+    ].filter(Boolean),
+    buttons: [
+      { label: 'Cancel', value: null, left: true },
+      { label: 'Change to palette colors', value: 'snap' },
+      { label: 'Keep as they are', value: 'keep', kind: 'primary', default: true },
+    ],
+    cls: 'dlg-unlike',
+    width: 520,
+  });
+  if (!choice) return null;
+  return choice === 'snap' ? api.openFile(path, { picture: true, snap: true }) : res;
+}
+
+// The page was opened with a file that is not there: says so and, for a strip, offers to draw it.
+async function offerMissing(path) {
+  const strip = /\.png$/i.test(path) ? parseStrip(path) : null;
+  const folder = dirName(path);
+  const choice = await ask({
+    title: `${baseName(path)} is not there`,
+    icon: 'warn',
+    message: h('span', {}, 'The project has no ', h('code', {}, path), strip ? ', and no sprite or strip called ' : '', strip ? h('b', {}, strip.name) : '', '.'),
+    detail: `This editor works on ${ed.project.name} (${ed.project.root}).${strip ? ' If it is still to be made, start it here: it is saved under that name.' : ''}`,
+    buttons: [
+      { label: 'Open another…', value: 'open', left: true },
+      { label: 'Close', value: null, default: !strip },
+      strip ? { label: `Draw ${strip.name}…`, value: 'new', kind: 'primary', default: true } : null,
+    ].filter(Boolean),
+    cls: 'dlg-missing',
+    width: 520,
+  });
+  if (choice === 'open') shortcuts.run('file.open', { source: 'button' });
+  if (choice === 'new') openNewDialog(ed, { name: strip.name, folder, frames: strip.frames });
 }
 
 // Puts a freshly created doc in the editor. It has a path but no file until the first save.
@@ -757,8 +878,13 @@ function updateBanner() {
   const saved = banner.doc === ed.doc && !docMeta(ed.doc).confirmReplace && !ed.history.dirty && lastReport;
   const ase = baseName(res.importedFrom);
   const tq = baseName(res.path);
+  const strip = !!ed.project.strips && /\.png$/i.test(ase);
   banner.text.textContent = '';
-  if (saved) {
+  if (strip) {
+    banner.text.append(h('b', {}, saved ? 'Saved as ' : 'Opened from '), h('code', {}, saved ? tq : ase),
+      ...(saved ? [': open that from now on (a link to ', h('code', {}, ase), ' does), and saving writes the game’s picture.']
+        : [' — Save writes ', h('code', {}, tq), ', the sprite with its layers, and the game’s picture.']));
+  } else if (saved) {
     banner.text.append(h('b', {}, 'Saved as '), h('code', {}, tq), ` — ${ase} was not changed.`);
   } else {
     banner.text.append(h('b', {}, 'Imported from '), h('code', {}, ase), ' — Save writes ', h('code', {}, tq),

@@ -20,6 +20,10 @@ A room may have a Light layer (Layer.light, a guide layer, at most one): where t
 colors in a mood (moods.py). It is never drawn into the room's sheets; the export writes its first
 frame's alpha as the room's light mask (godot.py).
 
+A sprite that is exported as a strip (export mode "strip", strips.py) may have Glow layers
+(Layer.glow, guide layers too): what shines by itself in the game. They are never in the picture;
+the export writes them as a strip of their own.
+
 Pixel data is raw RGBA bytes. Whole-canvas operations use bytes slicing and big-int masking instead of
 per-pixel Python loops so that room-sized sprites stay fast.
 """
@@ -38,7 +42,7 @@ from array import array
 FORMAT = "tqsprite"
 VERSION = 1
 DIRECTIONS = ("forward", "reverse", "pingpong")
-EXPORT_MODES = ("sprite", "layers")
+EXPORT_MODES = ("sprite", "layers", "strip")
 MAX_SIZE = 4096
 MAX_LAYERS = 256
 MAX_FRAMES = 1000
@@ -153,7 +157,7 @@ class Drawing:
 
 class Layer:
     def __init__(self, name, cels, drawings=None, visible=True, locked=False, export=True,
-                 reference=False, opacity=255, front=False, proposal=None, light=False):
+                 reference=False, opacity=255, front=False, proposal=None, light=False, glow=False):
         self.name = name
         self.visible = visible
         self.locked = locked
@@ -163,6 +167,7 @@ class Layer:
         # The Light layer (a guide layer, at most one): where the room stays lit in a mood. Its
         # alpha in the first frame is exported as the room's light mask (godot.py).
         self.light = light
+        self.glow = glow  # a Glow layer (a guide layer): its pixels go into the strip of what shines
         self.opacity = opacity  # used by guide layers only
         # The proposal layer, {"visible": bool, "game": bool}, or None: its pixels are the
         # drawings' proposals; "game" flattens them over the drawings in the game export.
@@ -209,6 +214,10 @@ class Sprite:
     def light_layer(self):
         """Index of the Light layer, or None."""
         return next((i for i, l in enumerate(self.layers) if l.light), None)
+
+    def glow_layers(self):
+        """Indices of the Glow layers that go into the game, bottom first."""
+        return [i for i, l in enumerate(self.layers) if l.glow and l.export]
 
 
 # ---------------------------------------------------------------- pixel helpers
@@ -421,8 +430,8 @@ def _unknown(obj, known, where, warnings):
 TOP_KEYS = ("format", "version", "width", "height", "palette", "frames", "layers", "tags", "variants", "export")
 # "proposal" is written only for a layer that has a proposal layer, and for a drawing only when its
 # proposal has pixels, so a sprite without proposals keeps exactly the text it always had; "light"
-# likewise only for the Light layer.
-LAYER_KEYS = ("name", "visible", "locked", "export", "front", "reference", "light", "opacity", "proposal",
+# and "glow" likewise only for those layers.
+LAYER_KEYS = ("name", "visible", "locked", "export", "front", "reference", "light", "glow", "opacity", "proposal",
               "cels", "drawings")
 PROPOSAL_KEYS = ("visible", "game")
 PIXEL_KEYS = ("x", "y", "w", "h", "rgba")
@@ -538,8 +547,12 @@ def from_json(obj):
             front=_bool(lo, "front", where, False),
             proposal=proposal,
             light=_bool(lo, "light", where, False),
+            glow=_bool(lo, "glow", where, False),
         ))
         layer = layers[-1]
+        if layer.glow and not layer.reference:
+            layer.reference = True
+            warnings.append(f"{where}: a Glow layer is a guide layer; it is one now")
         if layer.light and not layer.reference:
             layer.reference = True
             warnings.append(f"{where}: a Light layer is a guide layer; it is one now")
@@ -663,6 +676,8 @@ def _layer_json(l):
            "reference": l.reference}
     if l.light:
         out["light"] = True
+    if l.glow:
+        out["glow"] = True
     out["opacity"] = l.opacity
     if l.proposal:
         out["proposal"] = {"visible": bool(l.proposal.get("visible", True)), "game": l.proposal_in_game()}
@@ -799,11 +814,12 @@ class FileCache:
 
 def check(sprite, palette):
     """Human-readable problems: off-palette or semi-transparent pixels in exported layers, and in
-    their proposals when those are in the game."""
+    their proposals when those are in the game; of a strip also in its Glow layers."""
     allowed = {r | g << 8 | b << 16 | 0xFF000000 for r, g, b in palette.colors}
     problems = []
+    strip = sprite.export["mode"] == "strip"
     for l in sprite.layers:
-        if l.reference or not l.export:
+        if not l.export or (l.reference and not (l.glow and strip)):
             continue
         images = [(f"layer '{l.name}' drawing {di}", d) for di, d in enumerate(l.drawings)]
         if l.proposal_in_game():

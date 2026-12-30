@@ -65,7 +65,9 @@ export function init(editor) {
     }
     if (layer.locked) flags.append(h('span', { class: 'sb-flag warn', title: 'This layer is locked: unlock it in the timeline to paint' }, 'locked'));
     if (!layer.visible) flags.append(h('span', { class: 'sb-flag warn', title: 'This layer is hidden' }, 'hidden'));
-    if (isGuide(layer)) {
+    if (layer.glow && layer.exported) {
+      flags.append(h('span', { class: 'sb-flag', title: 'Glow layer: what is drawn on it shines by itself in the game' }, 'glow'));
+    } else if (isGuide(layer)) {
       flags.append(h('span', { class: 'sb-flag', title: 'Guide layer: shown faded, any colors allowed, never in the game' }, 'guide'));
     }
   };

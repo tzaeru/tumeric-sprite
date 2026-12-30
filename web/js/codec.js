@@ -92,8 +92,9 @@ export async function docFromJson(json) {
       locked: l.locked ?? false,
       exported: l.export ?? true,
       front: l.front === true,
-      reference: (l.reference ?? false) || l.light === true,
+      reference: (l.reference ?? false) || l.light === true || l.glow === true,
       light: l.light === true,
+      glow: l.glow === true,
       opacity: clamp(int(l.opacity, 255), 0, 255),
       proposal,
       cels,
@@ -155,6 +156,7 @@ export function snapshotDoc(doc, { pixelsOf = (d) => d.pixels } = {}) {
       reference: !!layer.reference,
     };
     if (layer.light) out.light = true; // only for the Light layer, as tqsprite.py writes it
+    if (layer.glow) out.glow = true; // likewise
     out.opacity = layer.opacity;
     if (layer.proposal) out.proposal = { visible: !!layer.proposal.visible, game: !!layer.proposal.inGame };
     out.cels = layer.cels.map((d) => (d ? order.get(d) : null));

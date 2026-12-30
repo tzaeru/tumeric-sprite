@@ -27,6 +27,14 @@ rooms and moods.
                     overlay: {exit: {property, script}, npc: {property}, pickup: {property},
                     entrance: {name_prefix}}}
     moods           null (off), or the project's color moods: {dir, fade_ms, hint}
+    strips          null (off), true, or {fps, speeds, speeds_in}: the game reads its sprites as PNG
+                    strips (strips.py). name@4.png opens as a sprite of four frames, with its
+                    name@4.glow.png as a Glow layer, and new sprites are exported as strips. How
+                    fast the game plays them, for the preview: `fps` (10), `speeds` {name: fps},
+                    and speeds_in [{file, name, fps}], JSON files of the game in which any object with
+                    both keys tells the speed (fps) of a strip (name)
+    godot           whether the project has any use for Godot's files (true). false: the editor does
+                    not speak of Godot and offers only strips, which are then on
 
 Nothing here changes what an export writes: that depends only on the sprite and the files on disk.
 An unknown key or a value of the wrong kind is never an error: it becomes a warning (Settings.warnings)
@@ -62,7 +70,13 @@ class ProjectError(Exception):
     file cannot be read (load)."""
 
 
-def default_presets():
+def default_presets(strips=False):
+    if strips:
+        return [{"id": id_, "title": title, "w": side, "h": side, "text": text, "export": {"mode": "strip"}, "hint": hint}
+                for id_, title, side, text, hint in (
+                    ("sprite", "Sprite", 32, "An object, an effect, a tile.", "An object, an effect, a tile"),
+                    ("character", "Character", 64, "Somebody who moves.", "Somebody who moves"),
+                    ("icon", "Icon", 16, "Items, buttons, cursors.", "Items, buttons, cursors"))]
     return [
         {"id": "sprite", "title": "Sprite", "w": 32, "h": 32, "text": "An object, an effect, a tile.",
          "export": {"mode": "sprite"}, "hint": "An object, an effect, a tile"},
@@ -193,13 +207,14 @@ class _Reader:
         return self.get(obj, key, default, lambda v: v if _is_text(v) else None, "text or null", where)
 
 
-def _preset(r, p, where):
-    """A preset as the page gets it (the known keys, as given), or None with a warning."""
+def _preset(r, p, where, strips, godot):
+    """A preset as the page gets it (the known keys, as given), or None with a warning. Without an
+    export it exports as the project's new sprites do; without Godot all are strips."""
     if not isinstance(p, dict):
         r.warn(f"{where} must be an object; it is left out")
         return None
     r.known(p, ("id", "title", "w", "h", "text", "export", "layer", "hint"), where + ".")
-    export = p.get("export", {"mode": "sprite"})
+    export = p.get("export", {"mode": "strip" if strips else "sprite"})
     problem = None
     if not (_is_text(p.get("id")) and re.match(r"^[a-z0-9_-]+$", p["id"])):
         problem = "'id' must be a name of a-z, 0-9, '-' and '_'"
@@ -211,7 +226,10 @@ def _preset(r, p, where):
         problem = "'text', 'layer' and 'hint' must be text"
     elif not isinstance(export, dict) or export.get("mode") not in EXPORT_MODES \
             or not isinstance(export.get("scene", False), bool):
-        problem = "'export' must be {\"mode\": \"sprite\" or \"layers\", \"scene\": true or false}"
+        problem = "'export' must be {\"mode\": " + ("\"sprite\", \"layers\" or \"strip\"" if strips else
+                                                 "\"sprite\" or \"layers\"") + ", \"scene\": true or false}"
+    elif not godot and export["mode"] != "strip":
+        problem = "'export' must be {\"mode\": \"strip\"}, as 'godot' is false"
     if problem:
         r.warn(f"{where}: {problem}; the preset is left out")
         return None
@@ -222,16 +240,16 @@ def _preset(r, p, where):
     return out
 
 
-def _presets(r, data):
+def _presets(r, data, strips, godot):
     if "presets" not in data:
-        return default_presets()
+        return default_presets(strips)
     given = data["presets"]
     if not isinstance(given, list) or not given or len(given) > MAX_PRESETS:
         r.warn(f"'presets' must be a list of 1..{MAX_PRESETS} presets; the default ones are used")
-        return default_presets()
+        return default_presets(strips)
     out, seen = [], set()
     for i, p in enumerate(given):
-        p = _preset(r, p, f"presets[{i}]")
+        p = _preset(r, p, f"presets[{i}]", strips, godot)
         if p and p["id"] in seen:
             r.warn(f"presets[{i}]: there are two presets with the id '{p['id']}'; the second is left out")
         elif p:
@@ -239,7 +257,7 @@ def _presets(r, data):
             out.append(p)
     if not out:
         r.warn("no preset in 'presets' can be used; the default ones are used")
-        return default_presets()
+        return default_presets(strips)
     return out
 
 
@@ -324,6 +342,54 @@ def _moods(r, given):
             "hint": r.text(given, "hint", "moods.")}
 
 
+def _fps(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 1000 else None
+
+
+def _strips(r, given, godot):
+    """The normalized `strips` settings, or None (the game does not read strips)."""
+    out = {"fps": 10, "speeds": {}, "speeds_in": []}
+    if given is None or given is False:
+        if given is False and not godot:
+            r.warn("'strips' stay on, as 'godot' is false: a sprite needs some file for the game")
+        return None if godot else out
+    if given is True:
+        return out
+    if not isinstance(given, dict):
+        r.warn("'strips' must be true, null or an object; its defaults are used")
+        return out
+    r.known(given, out, "strips.")
+    out["fps"] = r.get(given, "fps", 10, _fps, "frames a second", "strips.")
+    speeds = given.get("speeds", {})
+    if not isinstance(speeds, dict) or any(_fps(v) is None for v in speeds.values()):
+        r.warn("'strips.speeds' must be {name: frames a second}; what does not fit is ignored")
+    if isinstance(speeds, dict):
+        out["speeds"] = {k: v for k, v in speeds.items() if _fps(v) is not None}
+    files = given.get("speeds_in", [])
+    for f in files if isinstance(files, list) else [files]:
+        if isinstance(f, dict) and set(f) == {"file", "name", "fps"} and _folder(f["file"]) and _is_text(f["name"]) \
+                and _is_text(f["fps"]):
+            out["speeds_in"].append(dict(f, file=_folder(f["file"])))
+        else:
+            r.warn("'strips.speeds_in' must be a list of {\"file\": a JSON file in the project, \"name\": the key of a "
+                   f"strip's name, \"fps\": the key of its speed}}; {json.dumps(f, ensure_ascii=False)[:60]} is left out")
+    return out
+
+
+def _speeds(value, name_key, fps_key, out):
+    """Puts {name: fps} of every object in parsed JSON that has both keys into out; of two with one
+    name the first counts."""
+    todo = [value]
+    while todo:
+        v = todo.pop()
+        if isinstance(v, dict):
+            if isinstance(v.get(name_key), str) and _fps(v.get(fps_key)) is not None:
+                out.setdefault(v[name_key], v[fps_key])
+            v = list(v.values())
+        if isinstance(v, list):
+            todo += reversed(v)
+
+
 def _names(r, data, key, convert, expected):
     """A list setting: its entries through convert(), those that do not fit left out with a warning."""
     given = data.get(key, [])
@@ -368,7 +434,7 @@ class Settings:
         r.warnings += warnings
         data = data if isinstance(data, dict) else {}
         r.known(data, ("palette", "ramps", "sprites_dir", "export_dir", "skip_dirs", "open_skip_png", "recovery_dir",
-                       "untitled", "default_preset", "presets", "rooms", "moods"))
+                       "untitled", "default_preset", "presets", "rooms", "moods", "strips", "godot"))
         self.root = root
         self.config = config
         self.palette = r.get(data, "palette", DEFAULT_PALETTE,
@@ -388,12 +454,17 @@ class Settings:
             r.get(data, "recovery_dir", None, _folder, f"a folder in the project or null (${ENV_RECOVERY} names one "
                                                        "anywhere)")
         self.untitled = r.get(data, "untitled", {"w": 32, "h": 32}, _size, f'{{"w", "h"}} of 1..{MAX_SIZE} pixels')
-        self.presets = _presets(r, data)
+        self.godot = r.get(data, "godot", True, lambda v: v if isinstance(v, bool) else None, "true or false")
+        self.strips = _strips(r, data.get("strips"), self.godot)
+        self.presets = _presets(r, data, bool(self.strips), self.godot)
         ids = [p["id"] for p in self.presets]
         first = "sprite" if "sprite" in ids else ids[0]
         self.default_preset = r.get(data, "default_preset", first, lambda v: v if v in ids else None,
                                     "the id of a preset (" + ", ".join(ids) + ")")
         self.rooms = _rooms(r, data.get("rooms"))
+        if self.rooms and not self.godot:
+            r.warn("'rooms' are Godot scenes; they are off, as 'godot' is false")
+            self.rooms = None
         self.moods = _moods(r, data.get("moods"))
         self.warnings = r.warnings
         self.tool = _tool_dirs(root)
@@ -420,6 +491,12 @@ class Settings:
     def _check_paths(self, r):
         """The paths that the editor reads or writes because the settings name them follow the rules
         of every other path; one that does not is a warning, and its default (or off)."""
+        own = frozenset(SKIP_DIRS) | frozenset(self.tool)
+        for f in list(self.strips["speeds_in"]) if self.strips else ():  # only read, as the storyboard below
+            problem = self.path_problem(f["file"], own)
+            if problem:
+                r.warn(f"'strips.speeds_in' {problem}: {f['file']}; it is ignored")
+                self.strips["speeds_in"].remove(f)
         problem = self.recovery_dir and self.path_problem(self.recovery_dir)
         if problem:
             r.warn(f"'recovery_dir' {problem}: {self.recovery_dir}; the default is used (${ENV_RECOVERY} names a "
@@ -435,7 +512,7 @@ class Settings:
         # The storyboard is only read, and it is the project that names it: its own skip_dirs do not
         # hide it (a project may well skip the folder of the tool that writes it).
         storyboard = self.rooms["storyboard"]
-        problem = storyboard and self.path_problem(storyboard, frozenset(SKIP_DIRS) | frozenset(self.tool))
+        problem = storyboard and self.path_problem(storyboard, own)
         if problem:
             r.warn(f"'rooms.storyboard' {problem}: {storyboard}; it is ignored")
             self.rooms["storyboard"] = None
@@ -451,14 +528,41 @@ class Settings:
             state = os.path.join(os.path.expanduser("~"), ".local", "state")
         return os.environ.get(ENV_RECOVERY) or os.path.join(state, "tumeric-sprite", "recovery")
 
+    def speeds(self):
+        """({strip name: frames a second}, warnings): how fast the game plays its strips, from the
+        settings and the files they name, as those are now."""
+        out, warnings = dict(self.strips["speeds"]), []
+        for f in self.strips["speeds_in"]:
+            try:
+                with open(os.path.join(self.root, *f["file"].split("/")), encoding="utf-8-sig") as file:
+                    _speeds(json.load(file), f["name"], f["fps"], out)
+            except (OSError, ValueError, RecursionError) as e:
+                reason = e.strerror if isinstance(e, OSError) and e.strerror else e
+                warnings.append(f"{CONFIG}: 'strips.speeds_in' cannot be read: {f['file']}: {reason}")
+        return out, warnings
+
+    def duration(self, name):
+        """Milliseconds the game shows a frame of the strip called name."""
+        return max(1, round(1000 / self.speeds()[0].get(name, self.strips["fps"])))
+
+    def place_new(self, sprite, folder=None):
+        """Sets up a sprite made from another file as the project wants its new sprites: the palette,
+        where the game files go (folder: beside a strip it was read from) and what they are."""
+        sprite.palette, sprite.export["dir"] = self.palette, folder or self.export_dir
+        if self.strips:
+            sprite.export["mode"] = "strip"
+
     def to_json(self):
-        """What GET /api/project answers."""
+        """What GET /api/project answers. (`godot`: whether there is a project.godot; `godot_files`:
+        the setting. `strips` has every speed that is known.)"""
+        speeds, unread = self.speeds() if self.strips else ({}, [])
         return {"name": os.path.basename(self.root) or self.root, "root": self.root,
                 "godot": os.path.isfile(os.path.join(self.root, "project.godot")), "config": self.config,
                 "palette": self.palette, "ramps": self.ramps, "sprites_dir": self.sprites_dir,
                 "export_dir": self.export_dir, "skip_dirs": self.skipped(), "untitled": self.untitled,
                 "default_preset": self.default_preset, "presets": self.presets, "rooms": self.rooms,
-                "moods": self.moods, "warnings": list(self.warnings)}
+                "moods": self.moods, "strips": {"fps": self.strips["fps"], "speeds": speeds} if self.strips else None,
+                "godot_files": self.godot, "warnings": list(self.warnings) + unread}
 
 
 def _tool_dirs(root):

@@ -127,7 +127,7 @@ async function boot() {
   editor.setColor('primary', editor.palette.defaultPrimary());
   editor.setColor('secondary', 0);
 
-  if (file) await openFile(file, { guard: false }).catch(() => { /* reported in the status bar */ });
+  if (file) await openFile(file, { guard: false, link: true }).catch(() => { /* reported in the status bar */ });
   if (!editor.doc) editor.setDoc(untitledDoc());
   editor.emit('ready');
   showSettingsWarnings(project.warnings);

@@ -14,12 +14,17 @@
 //   rooms                  null, or how the project's room scenes are made: {base_scene, player_node,
 //                          before_node, light_property, storyboard, new_room_hint, overlay}
 //   moods                  null, or {dir, fade_ms, hint}: palette moods kept as files of the project
+//   strips                 null, or {fps, speeds: {name: fps}}: the game reads PNG strips
+//                          (name@4.png, name@4.glow.png), which open as sprites and are what new
+//                          sprites export; and how fast it plays them
+//   godot_files            false: the game is not made with Godot, and the editor does not speak of it
 //   warnings               what the server ignored in the settings file, and why; main.js shows
 //                          them when the editor starts
 //
 // Features: the parts of the editor only some projects have are on while their key here is set:
 // 'rooms' (the room overlay, Add to room scene, the storyboard room picker), 'moods' (Moods…, the
-// Light layer) and 'ramps' (Shade). shortcuts.js tags its entries with them.
+// Light layer), 'ramps' (Shade) and 'strips' (links to strips, the Glow layer, the preview as the
+// game shows it). shortcuts.js tags its entries with them.
 
 // Until the server has answered: nothing optional, and no palette named. (Without an answer the
 // editor does not start, see main.js: a new sprite must record the project's palette.)
@@ -28,16 +33,19 @@ const FALLBACK = {
   palette: '', ramps: null,
   sprites_dir: 'sprites', export_dir: 'sprites/export', skip_dirs: [],
   untitled: { w: 32, h: 32 }, default_preset: '', presets: [],
-  rooms: null, moods: null, warnings: [],
+  rooms: null, moods: null, strips: null, godot_files: true, warnings: [],
 };
 
 const side = (v) => Number.isInteger(v) && v >= 1;
 const record = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
 
+// How the project's new sprites are exported, unless a preset says otherwise.
+export const newMode = (p = project) => (p.strips ? 'strip' : 'sprite');
+
 // A preset as the dialogs use it, or null when it has no id or size.
-function preset(p) {
+function preset(p, mode) {
   if (!record(p) || typeof p.id !== 'string' || !p.id || p.id === 'custom' || !side(p.w) || !side(p.h)) return null;
-  return { ...p, title: p.title || p.id, text: p.text ?? '', export: { mode: 'sprite', ...record(p.export) } };
+  return { ...p, title: p.title || p.id, text: p.text ?? '', export: { mode, ...record(p.export) } };
 }
 
 export let project = FALLBACK;
@@ -48,14 +56,16 @@ export function setProject(json) {
   for (const key of ['palette', 'sprites_dir', 'export_dir']) if (typeof p[key] !== 'string' || !p[key]) p[key] = FALLBACK[key];
   p.skip_dirs = (Array.isArray(p.skip_dirs) ? p.skip_dirs : []).map((d) => String(d).toLowerCase());
   p.untitled = side(p.untitled?.w) && side(p.untitled?.h) ? p.untitled : FALLBACK.untitled;
-  p.presets = (Array.isArray(p.presets) ? p.presets : []).map(preset).filter(Boolean);
   p.ramps = record(p.ramps);
   p.rooms = record(p.rooms);
   p.moods = record(p.moods);
+  p.strips = record(p.strips) && { fps: 10, ...p.strips, speeds: record(p.strips.speeds) ?? {} };
+  p.godot_files = p.godot_files !== false;
+  p.presets = (Array.isArray(p.presets) ? p.presets : []).map((v) => preset(v, newMode(p))).filter(Boolean);
   p.warnings = (Array.isArray(p.warnings) ? p.warnings : []).map(String);
   project = p;
   return p;
 }
 
-// Whether the project has a feature ('rooms', 'moods', 'ramps'); no feature named: always.
+// Whether the project has a feature ('rooms', 'moods', 'ramps', 'strips'); no feature named: always.
 export const hasFeature = (feature, p = project) => !feature || !!p[feature];

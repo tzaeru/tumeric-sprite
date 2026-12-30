@@ -33,13 +33,16 @@ export const project = () => request('GET', '/api/project');
 export const listFiles = () => request('GET', '/api/files');
 // {path, name, colors: [{r, g, b, name}], ramps: {size, count} | null}; no path: the project palette.
 export const getPalette = (path = null) => request('GET', path ? `/api/palette?${q({ path })}` : '/api/palette');
-export const openFile = (path) => request('GET', `/api/open?${q({ path })}`);
+// In a project with strips a strip opens its sprite; picture: the strip itself, snap: with its pixels
+// made palette colors.
+export const openFile = (path, { picture = false, snap = false } = {}) => request('GET', `/api/open?${q({ path, picture: picture ? 1 : null, snap: snap ? 1 : null })}`);
 // base: the version openFile/saveSprite returned; the save fails (409) if the file changed since.
 // renameFrom (Save as… that renames): a .tqsprite to delete; base is then its version. The answer
 // has renamed: {from, deleted: [res], kept: [{file, reason, used_by}], note?}: the old game files.
 export const saveSprite = (path, json, base = null, renameFrom = null) => request('PUT', `/api/sprite?${q({ path, base, rename_from: renameFrom })}`, json);
 // regenerate: a res path of an output edited in Godot to overwrite anyway (it keeps its UID).
-export const exportSprite = (path, regenerate = null) => request('POST', `/api/export?${q({ path, regenerate })}`);
+// replace: strips may take the place of pictures this sprite did not make.
+export const exportSprite = (path, regenerate = null, replace = false) => request('POST', `/api/export?${q({ path, regenerate, replace: replace ? 1 : null })}`);
 // Where the saved sprite's game files are used in Godot: {usage: [{scene, node, file, animation,
 // autoplay, how}], problems: [{kind, text, ...}], files, stale, animations}.
 export const spriteUsage = (path) => request('GET', `/api/usage?${q({ path })}`);

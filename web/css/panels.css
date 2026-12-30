@@ -96,6 +96,7 @@
 .pv-bg-sw.checker { background: var(--checker) 50% / 6px 6px; }
 .pv-bg-sw.dark { background: var(--pv-dark, #0b0a10); }
 .pv-bg-sw.light { background: var(--pv-light, #efe9dd); }
+.pv-bg-sw.game { background: radial-gradient(circle at 50% 55%, #fff1b8 0 12%, #ff9d2e 24%, #5a2408 52%, #0b0a10 78%); }
 /* the picture's box: whatever height the side column has left (preview.js sizes the canvas) */
 .pv-fill { flex: 1 1 0; min-height: 100px; display: flex; flex-direction: column; overflow: hidden; }
 .pv-stage {

@@ -31,7 +31,7 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from spritelib import aseprite, godot, gpl, images, moods, overlay, png, project, scenes, tqsprite
+from spritelib import aseprite, godot, gpl, images, moods, overlay, png, project, scenes, strips, tqsprite
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(HERE, "web")
@@ -115,7 +115,8 @@ class Project:
 
     @property
     def recovery_dir(self):
-        """Where the unsaved work the editor posts every few seconds is kept."""
+        """Where the unsaved work the editor posts every few seconds is kept (and in `replaced`,
+        the pictures that strips took the place of)."""
         return self._recovery_dir or self.settings.recovery_path()
 
     def project_json(self):
@@ -183,7 +184,11 @@ class Project:
                 continue
             kind = ("tqsprite" if low.endswith(SPRITE_EXTS) else
                     "aseprite" if low.endswith(ASEPRITE_EXTS) else "png")
-            sibling = os.path.splitext(full)[0] + ".tqsprite"
+            strip = self.strip_name(rel) if kind == "png" else None
+            if strip and strip[2] and strips.color_file(full):
+                continue  # a glow: it opens with its picture
+            sibling = os.path.join(os.path.dirname(full), strip[0] + ".tqsprite") if strip else \
+                os.path.splitext(full)[0] + ".tqsprite"
             entry = {"path": rel, "kind": kind, "size": st.st_size, "mtime": int(st.st_mtime * 1000),
                      "native": self.rel(sibling) if kind != "tqsprite" and os.path.isfile(sibling) else None}
             if kind == "png":
@@ -193,9 +198,11 @@ class Project:
                         or tqsprite.path_problem(self.rel(real), settings.skip)):
                     continue
                 info = self.png_file_info(full, st)
-                if info["ours"]:
-                    continue  # a sheet the export wrote
+                if info["ours"] and (not strip or self.strip_sprite(rel)):
+                    continue  # a file the export wrote
                 entry["width"], entry["height"] = info["width"], info["height"]
+                if strip:  # the size of a frame, as for a sprite
+                    entry["frames"], entry["width"] = strip[1], info["width"] // strip[1]
             out.append(entry)
         out.sort(key=lambda f: f["path"])
         return {"root": self.root, "files": out}
@@ -214,26 +221,69 @@ class Project:
         return {"path": rel, "name": pal.name, "colors": colors,
                 "ramps": settings.ramps if rel == settings.palette else None}
 
-    def open(self, rel):
+    def strip_name(self, rel):
+        """(name, frames, whether it is the glow) of a PNG that is a strip of the game (in a project
+        with strips), or None."""
+        return strips.parse_name(rel.rsplit("/", 1)[-1]) if self.settings.strips else None
+
+    def strip_sprite(self, rel):
+        """The .tqsprite that the strip at rel belongs to: the one of its name beside it, else the
+        one it says it was exported from. None without one."""
+        folder, _, base = rel.rpartition("/")
+        beside = (folder + "/" if folder else "") + strips.parse_name(base)[0] + ".tqsprite"
+        full = self.resolve(rel, PNG_EXTS)
+        source = os.path.isfile(full) and self.png_file_info(full)["source"] or ""
+        for name in (beside, source[6:] if source.startswith("res://") else None):
+            try:
+                if name and os.path.isfile(self.resolve(name, SPRITE_EXTS)):
+                    return name
+            except ApiError:  # a folder that is off limits by now
+                pass
+        return None
+
+    def open(self, rel, picture=False, snap=False):
+        """A file as a document. A strip of a project with strips opens its .tqsprite when it has one
+        (`strip`: {"path": rel, "differs": whether the game's files show something else than that
+        sprite makes}); picture: the strip itself. `unlike`: what a strip has that the palette has
+        not (strips.read), left as it is, or with snap made palette colors."""
+        strip = self.strip_name(rel) if rel else None
+        if strip and not picture:
+            sprite_rel = self.strip_sprite(rel)
+            if sprite_rel:
+                full = self.resolve(sprite_rel, SPRITE_EXTS)
+                differs = not strips.shows_sprite(self.load(full, sprite_rel)[0], full, self.root)
+                return dict(self.open(sprite_rel), strip={"path": rel, "differs": differs})
         full = self.resolve(rel, SPRITE_EXTS + ASEPRITE_EXTS + PNG_EXTS)
         native = rel.lower().endswith(SPRITE_EXTS)
+        moved = None
+        if strip:
+            found = strips.color_file(full)
+            if not found and strip[2] and os.path.isfile(full):
+                raise ApiError(404, f"{rel} is the glow of a picture that is not there")
+            if found and found != full:  # that of a glow, or one that has another number of frames by now
+                if not strip[2]:
+                    moved = f"{rel} is not there; {os.path.basename(found)} is the strip of that name"
+                full, rel = self.resolve(self.rel(found), PNG_EXTS), self.rel(found)
         if not os.path.isfile(full):
             # A sprite that crashed before its first save still has its recovery copy.
             raise ApiError(404, f"{rel} not found", recovery=self.recovery_info(rel) if native else None)
         if native:
             sprite, warnings, version = self.load(full, rel)
-            save_rel, imported_from, exists = rel, None, True
+            save_rel, imported_from, exists, unlike = rel, None, True, None
         else:
+            settings, unlike = self.settings, None
             try:
-                if rel.lower().endswith(PNG_EXTS):
+                if strip:
+                    sprite, warnings, unlike = strips.read(full, self.palette(), snap, settings.duration(strip[0]))
+                    warnings += [moved] if moved else []
+                elif rel.lower().endswith(PNG_EXTS):
                     sprite, warnings = self.import_png(full, rel)
                 else:
                     sprite, warnings = aseprite.read(full, self.palette())
             except tqsprite.SpriteError as e:
                 raise ApiError(400, f"could not import {rel}: {e}") from None
-            settings = self.settings
-            sprite.palette, sprite.export["dir"] = settings.palette, settings.export_dir
-            save_rel = os.path.splitext(rel)[0] + ".tqsprite"
+            settings.place_new(sprite, rel.rpartition("/")[0] if strip else None)
+            save_rel = (rel[:-len(rel.rsplit("/", 1)[-1])] + strip[0] if strip else os.path.splitext(rel)[0]) + ".tqsprite"
             imported_from = rel
             version = _version(_read(self.resolve(save_rel, SPRITE_EXTS)))
             exists = version is not None
@@ -242,7 +292,7 @@ class Project:
         tqsprite.normalize(sprite)
         return {"path": save_rel, "doc": tqsprite.to_json(sprite), "warnings": warnings,
                 "importedFrom": imported_from, "recovery": self.recovery_info(save_rel), "exists": exists,
-                "version": version}
+                "version": version, "strip": None, "unlike": unlike}
 
     def import_png(self, full, rel):
         """(Sprite, warnings) of a PNG opened as a new sprite. A sheet the export wrote is refused:
@@ -257,7 +307,7 @@ class Project:
         return images.read_png(full, self.palette())
 
     def thumb(self, rel):
-        """PNG bytes of frame 0 (the exported layers; a PNG file as it is), scaled down to at most
+        """PNG bytes of frame 0 (the exported layers; a PNG that is no strip as it is), scaled down to at most
         images.THUMB_MAX pixels on the longest side. Cached by path, mtime and size."""
         full = self.resolve(rel, SPRITE_EXTS + ASEPRITE_EXTS + PNG_EXTS)
         try:
@@ -271,7 +321,9 @@ class Project:
     def _thumb(self, full, rel):
         low = rel.lower()
         try:
-            if low.endswith(PNG_EXTS):
+            if self.strip_name(rel):
+                width, height, rgba = strips.first_frame(full)
+            elif low.endswith(PNG_EXTS):
                 with open(full, "rb") as f:
                     width, height, rgba = images.decode_png(f.read(), rel)
             else:
@@ -389,28 +441,34 @@ class Project:
             renamed["note"] = "Export on save is off, so the old game files were left as they are."
         elif exported["error"]:
             renamed["note"] = "The export failed, so the old game files were left as they are."
+        elif exported.get("foreign"):
+            renamed["note"] = "The game files of the new name are not this sprite's yet, so the old ones were left as they are."
         else:
-            keep = godot.output_paths(sprite, full, self.root)[2]
+            keep = scenes.output_paths(sprite, full, self.root)[2]
             renamed.update(scenes.delete_stale(scenes.Outputs(old_sprite, old_full, self.root).retire(keep)))
         return {"ok": True, "path": rel, "warnings": warnings, "export": exported, "version": _version(data),
                 "renamed": renamed}
 
-    def export(self, rel, regenerate=None):
+    def export(self, rel, regenerate=None, replace=False):
         """Export the saved sprite; regenerate: a res path of an output edited in Godot to
-        overwrite anyway (it keeps its UID)."""
+        overwrite anyway (it keeps its UID); replace: strips may take the place of PNGs that this
+        sprite did not make (the user has agreed)."""
         full = self.resolve(rel, SPRITE_EXTS)
         with self.lock:  # a save must not slip in between reading the file and writing its export
             sprite = self._saved(full, rel)
-            return self._export(sprite, full, regenerate=[regenerate] if regenerate else ())
+            return self._export(sprite, full, regenerate=[regenerate] if regenerate else (), replace=replace)
 
     def _saved(self, full, rel):
         if not os.path.isfile(full):
             raise ApiError(404, f"{rel} not found; save it first")
         return self.load(full, rel)[0]
 
-    def _export(self, sprite, full, previous_dir=None, regenerate=(), renamed_from=None):
+    def _export(self, sprite, full, previous_dir=None, regenerate=(), renamed_from=None, replace=False):
         """The export result as JSON, with `usage_problems`: what the new files break in scenes."""
         try:
+            if sprite.export["mode"] == strips.MODE:
+                return dict(strips.export(sprite, full, self.root, previous_dir, replace, renamed_from,
+                                          os.path.join(self.recovery_dir, "replaced")), usage_problems=[])
             result = godot.export(sprite, full, self.root, previous_dir, regenerate, renamed_from).to_json()
         except godot.ExportError as e:
             error = str(e)
@@ -665,9 +723,9 @@ class Handler(SimpleHTTPRequestHandler):
         ("GET", "/api/project"): lambda p, q, b: p.project_json(),
         ("GET", "/api/files"): lambda p, q, b: p.files(),
         ("GET", "/api/palette"): lambda p, q, b: p.palette_json(q.get("path")),
-        ("GET", "/api/open"): lambda p, q, b: p.open(q.get("path")),
+        ("GET", "/api/open"): lambda p, q, b: p.open(q.get("path"), q.get("picture") == "1", q.get("snap") == "1"),
         ("PUT", "/api/sprite"): lambda p, q, b: p.save(q.get("path"), _json(b), q.get("base"), q.get("rename_from")),
-        ("POST", "/api/export"): lambda p, q, b: p.export(q.get("path"), q.get("regenerate")),
+        ("POST", "/api/export"): lambda p, q, b: p.export(q.get("path"), q.get("regenerate"), q.get("replace") == "1"),
         ("GET", "/api/usage"): lambda p, q, b: p.usage(q.get("path")),
         ("POST", "/api/delete-stale"): lambda p, q, b: p.delete_stale(q.get("path"), b),
         ("GET", "/api/room-scenes"): lambda p, q, b: p.room_scenes(q.get("path")),
@@ -823,7 +881,7 @@ def main():
     print(f"Tumeric Sprite: {url}")
     print(f"Documentation:  {url}documentation/")
     print(f"Project:        {root}" + (f" ({settings.config})" if settings.config else ""))
-    if not os.path.isfile(os.path.join(root, "project.godot")):
+    if settings.godot and not os.path.isfile(os.path.join(root, "project.godot")):
         print("Note: no project.godot there, so this is not a Godot project. --project DIR picks another folder.")
     if not os.path.isfile(os.path.join(root, *settings.palette.split("/"))):
         if settings.palette == tqsprite.DEFAULT_PALETTE:

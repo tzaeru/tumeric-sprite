@@ -39,6 +39,7 @@
           <li><a href="#undo">Undo and recovery</a></li>
           <li><a href="#aseprite">Aseprite and PNG files</a></li>
           <li><a href="#godot">Getting it into Godot</a></li>
+          <li><a href="#strips">Strips: a game without Godot</a></li>
           <li><a href="#save-as">Save as and renaming</a></li>
           <li><a href="#settings">Project settings</a></li>
           <li><a href="#troubleshooting">Troubleshooting</a></li>
@@ -54,13 +55,13 @@
 <section id="what">
 <h1>The Tumeric Sprite editor</h1>
 <p>A pixel editor for 2D games made with Godot. It paints only with one palette, and lays layers and animations out as an exposure sheet. Its Save writes both the source file (<code>.tqsprite</code>) and the files Godot loads.</p>
-<p>It works in one project folder, usually a Godot project. It never changes an <code>.aseprite</code> file or a file it did not write. It deletes files and changes scenes only when you ask it to.</p>
+<p>It works in one project folder, usually a Godot project. It never changes an <code>.aseprite</code> file, nor a file it did not write unless you agree. It deletes files and changes scenes only when you ask it to.</p>
 <p>Start it in your project folder (Python 3.8 or newer, nothing to install) and open the address it prints in Firefox:</p>
 <pre><code>cd my-game
 python3 path/to/tumeric-sprite/server.py                       # http://127.0.0.1:8766
 python3 path/to/tumeric-sprite/server.py --open                # also opens a browser tab
 python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other folder</code></pre>
-<p>It needs no setup. A project without a palette file gets the editor’s own palette: 256 colors, 50 ramps of five. A settings file, <code>tumeric-sprite.json</code>, names the project’s own palette, folders and sizes. It also turns on two optional features: the tools for <a href="#room-overlay">room scenes</a>, and <a href="#moods">moods</a>. See <a href="#settings">Project settings</a>.</p>
+<p>It needs no setup. A project without a palette file gets the editor’s own palette: 256 colors, 50 ramps of five. A settings file, <code>tumeric-sprite.json</code>, names the project’s own palette, folders and sizes. It also turns on optional features: the tools for <a href="#room-overlay">room scenes</a>, <a href="#moods">moods</a>, and <a href="#strips">strips</a> for a game that is not made with Godot. See <a href="#settings">Project settings</a>.</p>
 <p>The editor serves this page at <code>/documentation/</code>. The start panel and the keyboard shortcuts window (<kbd>?</kbd>) link here.</p>
 </section>
 
@@ -170,6 +171,7 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
   <li>The <b>padlock</b> locks a layer. Imported Aseprite layers keep their lock.</li>
   <li><b>Guide</b> makes a Guide layer: shown faded (its slider sets how much), any colors, never in the game. Use it for sketches and photos to trace.</li>
   <li><b>Light</b> (only with <code>moods</code> in the <a href="#settings-moods">project settings</a>): right-click a layer › <i>Light layer (lit in a mood)</i> makes it the sprite’s one Light layer, a Guide layer marking where a room keeps its colors in a <a href="#moods">mood</a>.</li>
+  <li><b>Glow</b> (only with <code>strips</code> in the <a href="#settings-strips">project settings</a>): right-click a layer › <i>Glow layer (shines in the game)</i> makes it a Guide layer whose pixels shine by themselves in the game: see <a href="#strips">Strips</a>.</li>
   <li>Double-click a name to rename it, drag it to reorder, right-click for New layer above, Duplicate, Merge down, <i>Add proposal layer</i> and Delete. <kbd>Shift+L</kbd> adds a layer.</li>
   <li>Whether a layer of a background draws in front of the characters is set in <i>Game export…</i>.</li>
 </ul>
@@ -458,6 +460,24 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
 <p>The status at the top right says what the last save did; click it for the game files, with copy buttons. Three messages there need you: <i>A Godot scene needs a fix</i>, <i>Edited in Godot, so not updated</i> and <i>old files from earlier exports</i>. <a href="#troubleshooting">Troubleshooting</a> says what to do.</p>
 </section>
 
+<section id="strips">
+<h3>Strips: a game without Godot</h3>
+<p class="optional"><span class="optional-tag">Only with <code>strips</code> in the <a href="#settings-strips">project settings</a>.</span> For a game that reads its sprites as plain PNG files.</p>
+<figure class="shot"><a href="img/strips.png"><img src="img/strips.png" alt="The editor with a lantern of four frames opened from lantern@4.png: the layers Glow and Image in the timeline, and the preview showing the lantern in the dark with its flame shining" width="1440" height="900"></a></figure>
+<p>A strip is one picture with the frames side by side. <code>bat@4.png</code> has four frames of <code>bat</code>; a sprite of one frame is just <code>bat.png</code>. <code>bat@4.glow.png</code>, of the same size, holds what shines by itself: eyes, embers, a lit window.</p>
+<ul>
+  <li><b>Opening one</b>, from <i>Open</i> or with a link, gives a sprite with its frames: the picture on the layer <i>Image</i>, the glow on a layer <i>Glow</i>. Its pixels are what the file has. When some have colors the palette does not have, or are half-transparent, the editor asks whether to keep them or change them.</li>
+  <li><b>Save</b> writes <code>bat.tqsprite</code>, with the layers, and the strips where the game reads them. Nothing drawn on a Glow layer: no glow file. When the number of frames changes, <code>bat@5.png</code> takes the place of <code>bat@4.png</code>, so there is always one strip of a name. From then on open the <code>.tqsprite</code>, or the strip: a strip that has a sprite opens it.</li>
+  <li><b>Somebody else’s picture is not replaced unasked.</b> The first time a save would change a strip that this sprite did not write, or that another program has changed since, the editor asks. <i>Not now</i> leaves the game’s file as it is, and the save details keep a <i>Replace…</i> button. A copy of every picture replaced like this is kept with the <a href="#undo">unsaved work</a>, in a folder <code>replaced</code>. A strip that belongs to another sprite of the project is never replaced.</li>
+  <li><b>A Glow layer</b> is a Guide layer, shown faded over the picture; right-click a layer to make one. Only what is drawn can shine: a glow over an empty pixel does nothing, and the save says so. Several Glow layers go into one file.</li>
+  <li><b>The preview</b> has a fourth background, <i>In the game</i>: the sprite in the dark with its glow as light, at the speed the game plays it. It is close to what a game with lights shows, not the same.</li>
+  <li>A strip shows all its frames equally long, one after another. Durations and animations stay in the <code>.tqsprite</code>; the save warns when durations differ. A <a href="#variants">color variant</a> is a strip of its own, <code>bat-red@4.png</code>.</li>
+</ul>
+<h4 id="links">Links from other programs</h4>
+<p><code>http://127.0.0.1:8766/?file=art/bat@4.png</code> opens that sprite: a page, a script or an issue tracker can link to it. The path is relative to the project. A link goes on working when the number of frames changes, and one to a sprite that is not there says so and offers to start it. In a Godot project the same works with <code>.tqsprite</code> files.</p>
+<p><code>GET /api/project</code> answers which project a server is running for: <code>root</code> is its folder. <code>GET /api/files</code> lists its files. These are for programs: a web page from another address gets no answer.</p>
+</section>
+
 <section id="save-as">
 <h3>Save as and renaming</h3>
 <figure class="shot"><a href="img/save-as-dialog.png"><img src="img/save-as-dialog.png" alt="Save as for cabin-01: renamed to cabin, with its game files renamed to match" width="560" height="443"></a></figure>
@@ -475,7 +495,7 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
 
 <section id="settings">
 <h3>Project settings</h3>
-<p>The editor works without any settings. A project writes a settings file to name its own palette, folders and sizes, and to turn on the two features that need to know its scenes: <code>rooms</code> and <code>moods</code>.</p>
+<p>The editor works without any settings. A project writes a settings file to name its own palette, folders and sizes, and to turn on what only some projects have: <code>rooms</code>, <code>moods</code> and <code>strips</code>.</p>
 
 <h4>Which project</h4>
 <p>The editor works in one project folder. It takes the first of these that it finds:</p>
@@ -505,6 +525,8 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
     <tr><td><code>default_preset</code></td><td><code>"sprite"</code>, else the first preset</td><td>The <code>id</code> of the preset <i>New</i> starts on.</td></tr>
     <tr><td><code>rooms</code></td><td><code>null</code>: off</td><td>How the project’s room scenes are made. Turns on <i>Add to room scene…</i>, the <a href="#room-overlay">room overlay</a> and the storyboard room picker.</td></tr>
     <tr><td><code>moods</code></td><td><code>null</code>: off</td><td>Where the project keeps its moods. Turns on <a href="#moods"><i>Moods…</i></a> and the Light layer.</td></tr>
+    <tr><td><code>strips</code></td><td><code>null</code>: off</td><td>The game reads its sprites as <a href="#strips">PNG strips</a>: <code>true</code>, or how fast it plays them, described below. New sprites are then exported as strips.</td></tr>
+    <tr><td><code>godot</code></td><td><code>true</code></td><td><code>false</code>: the game is not made with Godot. The editor does not speak of it and offers only strips, which are then on.</td></tr>
   </tbody>
 </table>
 
@@ -517,7 +539,7 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
     <tr><td><code>title</code></td><td>needed</td><td>The name on its button.</td></tr>
     <tr><td><code>w</code>, <code>h</code></td><td>needed</td><td>The canvas size in pixels, 1 to 4096.</td></tr>
     <tr><td><code>text</code></td><td><code>""</code></td><td>A line under the size in the New dialog.</td></tr>
-    <tr><td><code>export</code></td><td><code>{"mode": "sprite"}</code></td><td><code>"mode"</code> is <code>"sprite"</code> (<i>Whole sprite</i>) or <code>"layers"</code> (<i>Each layer separately</i>). <code>"scene": true</code> ticks <i>Also write a scene</i>.</td></tr>
+    <tr><td><code>export</code></td><td><code>{"mode": "sprite"}</code>, or <code>"strip"</code> with <code>strips</code> on</td><td><code>"mode"</code> is <code>"sprite"</code> (<i>Whole sprite</i>), <code>"layers"</code> (<i>Each layer separately</i>) or <code>"strip"</code> (<i>A strip</i>). <code>"scene": true</code> ticks <i>Also write a scene</i>.</td></tr>
     <tr><td><code>layer</code></td><td><code>"Layer 1"</code></td><td>The name of the first layer.</td></tr>
     <tr><td><code>hint</code></td><td>none</td><td>A preset with a hint is also a button on the start panel. The hint is its tooltip.</td></tr>
   </tbody>
@@ -555,6 +577,28 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
     <tr><td><code>hint</code></td><td><code>null</code></td><td>A sentence the Moods dialog shows under a mood: how the game comes to show it. <code>{name}</code> becomes the mood’s name.</td></tr>
   </tbody>
 </table>
+
+<h4 id="settings-strips">Strips</h4>
+<p><code>true</code> turns them on. An object also says how many frames a second the game shows, for the preview and for the durations a strip opens with.</p>
+<table class="ref settings">
+  <thead><tr><th>Key</th><th>Default</th><th>What it sets</th></tr></thead>
+  <tbody>
+    <tr><td><code>fps</code></td><td><code>10</code></td><td>The speed of a strip that nothing else is known of.</td></tr>
+    <tr><td><code>speeds</code></td><td><code>{}</code></td><td>The speeds of single strips: <code>{"player": 12}</code>.</td></tr>
+    <tr><td><code>speeds_in</code></td><td><code>[]</code></td><td>The game’s own data files, so a speed is not written twice: <code>{"file", "name", "fps"}</code>. Anywhere in that JSON file, an object that has both keys tells the speed (<code>fps</code>) of a strip (<code>name</code>).</td></tr>
+  </tbody>
+</table>
+<p>The settings of a game without Godot, whose pictures are in <code>assets/sprites</code>:</p>
+<pre><code id="settings-strips-example">{
+  "sprites_dir": "assets/sprites",
+  "export_dir": "assets/sprites",
+  "godot": false,
+  "strips": {
+    "fps": 8,
+    "speeds": { "player": 12 },
+    "speeds_in": [{ "file": "assets/monsters.json", "name": "sprite", "fps": "fps" }]
+  }
+}</code></pre>
 
 <h4>An example</h4>
 <p>Every key, with rooms and moods on. Leave out what you do not need.</p>
@@ -599,7 +643,9 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
     "dir": "moods",
     "fade_ms": 800,
     "hint": "The game shows it in a room whose mood is “{name}”."
-  }
+  },
+  "strips": null,
+  "godot": true
 }</code></pre>
 </section>
 

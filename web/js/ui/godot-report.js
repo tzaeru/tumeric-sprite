@@ -1,16 +1,17 @@
-// What an export means for the Godot project, shared by the save details popover (topbar.js) and
+// What an export means for the game's project, shared by the save details popover (topbar.js) and
 // the Export dialog: scene problems (an animation a scene plays is gone, a scene uses a file this
 // sprite no longer writes), files left as they are because they were edited in Godot (with
 // Regenerate), the old files from earlier exports (one collapsible group with "Delete unused old
-// files"), the old sprite's files after a rename and where the sprite is used. Only rendering: the
-// caller passes the actions and renders again with the new result.
+// files"), the old sprite's files after a rename and where the sprite is used. Of strips: the
+// pictures that are not this sprite's to replace, and what became of those it replaced. Only
+// rendering: the caller passes the actions and renders again with the new result.
 
-import { baseName } from '../docio.js';
+import { baseName, plainPath as noRes } from '../docio.js';
+import { project } from '../project.js';
 import { ICONS } from '../icons.js';
 import { plural } from '../util.js';
 import { h } from './dom.js';
 
-const noRes = (res) => String(res ?? '').replace(/^res:\/\//, '');
 // Why delete_stale kept a file: {file, reason, used_by} -> "still used by …" or the reason.
 const keptWhy = (k) => (k.used_by?.length ? `still used by ${k.used_by.map(noRes).join(', ')}` : k.reason);
 
@@ -67,6 +68,29 @@ export function editedBox(edited, { onRegenerate, onError } = {}) {
     })));
 }
 
+// Pictures a strip export would replace that this sprite did not make: nothing was written. With
+// Replace…, which asks. null when there are none.
+export function foreignBox(foreign, { onReplace, onError } = {}) {
+  if (!foreign?.length) return null;
+  const btn = h('button', { type: 'button', class: 'gr-replace small', title: 'Put this sprite’s pictures in their place; a copy of each old one is kept' }, 'Replace…');
+  btn.addEventListener('click', () => busy(btn, () => onReplace?.(), onError));
+  return h('div', { class: 'gr-foreign alert warn', role: 'alert' },
+    h('div', { class: 'gr-head' }, h('span', { class: 'gr-icon', html: ICONS.warn }), h('b', {}, 'The game still shows the old picture')),
+    h('ul', { class: 'gr-list' }, foreign.map((f) => h('li', {}, h('span', {}, h('code', {}, noRes(f.file)), ` was ${f.why}.`)))),
+    onReplace ? h('p', { class: 'gr-fix' }, btn) : null);
+}
+
+// The strips that the new ones took the place of, and where the pictures that were not this
+// sprite's own are kept. null when there is nothing to say.
+export function replacedBox({ removed, copies } = {}) {
+  if (!removed?.length && !copies?.length) return null;
+  return h('div', { class: 'gr-replaced' },
+    removed?.length ? h('p', { class: 'gr-done' }, h('span', { class: 'gr-icon ok', html: ICONS.check }),
+      `Removed ${removed.map(baseName).join(', ')}: the new files take ${removed.length > 1 ? 'their' : 'its'} place.`) : null,
+    copies?.length ? h('p', { class: 'muted' }, `The old ${copies.length > 1 ? 'pictures are' : 'picture is'} kept in `,
+      ...copies.flatMap((c, i) => [i ? ', ' : '', h('code', {}, c)]), '.') : null);
+}
+
 // The old files of earlier exports as one collapsible group with "Delete unused old files".
 // result: the last {deleted, kept} answer, shown inside. onDelete(files) resolves when done.
 export function staleBox(stale, { onDelete, onError, result = null } = {}) {
@@ -81,7 +105,7 @@ export function staleBox(stale, { onDelete, onError, result = null } = {}) {
   });
   const btn = h('button', {
     type: 'button', class: 'gr-delete small',
-    title: 'Deletes those of these files that nothing in the game project uses (and Godot’s .import files next to them). Files that are still used stay, with who uses them.',
+    title: `Deletes those of these files that nothing in the game project uses${project.godot_files ? ' (and Godot’s .import files next to them)' : ''}. Files that are still used stay, with who uses them.`,
   }, 'Delete unused old files');
   btn.addEventListener('click', () => busy(btn, () => onDelete?.(stale), onError));
   const summary = stale?.length

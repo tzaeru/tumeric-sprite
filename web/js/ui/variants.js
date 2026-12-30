@@ -14,11 +14,11 @@
 
 import * as shortcuts from '../shortcuts.js';
 import { compositeFrame } from '../doc.js';
-import { exportPlan } from '../docio.js';
+import { baseName, exportPlan } from '../docio.js';
 import { guarded } from '../tools/index.js';
 import { ICONS } from '../icons.js';
 import { plural } from '../util.js';
-import { MAX_VARIANTS, copyVariant, newVariantName, recolorRect, variantLut, variantNameProblem } from '../variants.js';
+import { MAX_VARIANTS, VARIANT_SEP, copyVariant, newVariantName, recolorRect, variantLut, variantNameProblem } from '../variants.js';
 import { colorMapEditor, paintSwatch } from './color-map.js';
 import { openDialog, dialogOpen } from './dialog-base.js';
 import { usedColors } from './palette-panel.js';
@@ -175,11 +175,13 @@ function openVariantsDialog() {
     if (on) cmap.set(current.map, used);
     renderPreview();
     const plan = exportPlan({ ...doc, variants: draft });
-    const vn = `${plan.name}@${current?.name || '…'}`;
+    const sep = plan.mode === 'strip' ? '-' : VARIANT_SEP;
+    const vn = `${plan.name}${sep}${current?.name || '…'}`;
     const scene = plan.scenes.length > 0;
-    files.textContent = !on ? `Save exports each variant beside ${plan.name}, as ${plan.name}@<variant>: the same files and animations in its colors.`
-      : plan.mode === 'layers' ? `Exports as ${scene ? `${vn}.tscn and ` : ''}the folder ${vn}/, beside ${plan.name}.`
-        : `Exports as ${vn}.png, .tres${scene ? ' and .tscn' : ''}, beside ${plan.name}.`;
+    files.textContent = !on ? `Save exports each variant beside ${plan.name}, as ${plan.name}${sep}<variant>: the same files and animations in its colors.`
+      : plan.mode === 'strip' ? `Exports as ${plan.variants.find((v) => v.name === current.name)?.files.map(baseName).join(' and ') || `${vn}.png`}, beside ${plan.name}.`
+        : plan.mode === 'layers' ? `Exports as ${scene ? `${vn}.tscn and ` : ''}the folder ${vn}/, beside ${plan.name}.`
+          : `Exports as ${vn}.png, .tres${scene ? ' and .tscn' : ''}, beside ${plan.name}.`;
     const done = ctrl?.button('done');
     if (done) {
       done.disabled = !!bad;

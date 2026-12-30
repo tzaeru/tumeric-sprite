@@ -5,7 +5,9 @@
 // proposals that are in the game and shown in the view (proposal.js previewProposals). Frames are
 // composited once into cached 1:1 buffers; 'pixels' events recomposite only the dirty rect of the
 // frames that show the edited drawing, so the preview follows painting live. Scale: fit (the
-// default; shrinks room-sized sprites) or 1x-4x, remembered per sprite. The picture takes the
+// default; shrinks room-sized sprites) or 1x-4x, remembered per sprite. In a project whose game
+// reads strips there is a fourth background, "In the game": dark, with the glow as light (glow.js),
+// at the speed the game plays the strip (project.strips), whatever durations the frames have. The picture takes the
 // height the side column has left under the palette. Click the picture to pause.
 
 import * as F from '../frames.js';
@@ -15,6 +17,8 @@ import { applyMood, shownMood } from '../moods.js';
 import { previewProposals } from '../proposal.js';
 import { unionRect } from '../pixels.js';
 import { toHex, luminance } from '../palette.js';
+import { lightUp } from '../glow.js';
+import { exportNameFor } from '../docio.js';
 import { makeBuffer, checkerPattern, makeRoom } from '../canvas.js';
 import { clamp, loadJSON, saveJSON, plural } from '../util.js';
 import { $, h, segmented } from './dom.js';
@@ -24,6 +28,7 @@ const MAX_H = 360;
 const MIN_H = 40;
 const SCALES_KEPT = 40; // sprites whose preview scale is remembered
 const SCALES = ['fit', 1, 2, 3, 4];
+const GAME = { value: 'game', label: 'In the game', title: 'As the game shows it: in the dark, with the Glow layers shining, at the game’s speed' };
 const BACKGROUNDS = [
   { value: 'checker', label: 'Checkerboard', title: 'Transparent areas as a checkerboard' },
   { value: 'dark', label: 'Dark', title: 'The palette\'s darkest color' },
@@ -42,7 +47,7 @@ let scaleSeg;
 let bgSeg;
 const settings = { scale: 'fit', bg: 'checker', scales: {} }; // scales: sprite path -> scale (not fit)
 let choice = { name: null, index: -1 }; // selected tag (name: '' = all frames, null = automatic)
-const cache = new Map(); // frame -> {canvas, ctx, image, data, dirty: rect | null}
+const cache = new Map(); // frame -> {canvas, ctx, image, data, dirty: rect | null, halo: the same of the glow | null}
 let player = null;
 let raf = 0;
 let last = 0;
@@ -52,9 +57,13 @@ let shownFrame = -1;
 let bgCache = { palette: null, dark: '#08060e', light: '#f4efe6' };
 let checkerCache = null;
 
+const backgroundChoices = () => (ed.project.strips ? [...BACKGROUNDS, GAME] : BACKGROUNDS);
+const inGame = () => settings.bg === GAME.value;
+
 function load() {
   const s = loadJSON(STORE_KEY);
-  if (BACKGROUNDS.some((b) => b.value === s?.bg)) settings.bg = s.bg;
+  if (ed.project.strips) settings.bg = GAME.value; // what a game in the dark is drawn for
+  if (backgroundChoices().some((b) => b.value === s?.bg)) settings.bg = s.bg;
   if (s?.scales && typeof s.scales === 'object') {
     for (const [path, v] of Object.entries(s.scales)) if (SCALES.includes(v) && v !== 'fit') settings.scales[path] = v;
   }
@@ -84,13 +93,14 @@ function setScale(v) {
 // ---------- frames ----------
 
 const filter = (l) => l.visible && !F.isGuide(l);
+const shines = (l) => l.visible && l.glow && l.exported;
 
 function frameBuffer(f) {
   const doc = ed.doc;
   let b = cache.get(f);
   if (!b) {
     makeRoom(cache, doc.width, doc.height);
-    b = { ...makeBuffer(doc.width, doc.height), dirty: { x: 0, y: 0, w: doc.width, h: doc.height } };
+    b = { ...makeBuffer(doc.width, doc.height), dirty: { x: 0, y: 0, w: doc.width, h: doc.height }, halo: null };
     cache.set(f, b);
   }
   if (b.dirty) {
@@ -101,16 +111,27 @@ function frameBuffer(f) {
     if (lut) recolorRect(b.data, doc.width, r, lut);
     const mood = shownMood(ed, f); // and the mood, lit where the Light layer is
     if (mood) applyMood(b.data, doc.width, r, mood.lut, mood.light, mood.progress);
+    if (inGame()) glowUp(b, f, r, lut);
     b.ctx.putImageData(b.image, 0, 0, r.x, r.y, r.w, r.h);
   }
   return b;
+}
+
+// Makes rect of a frame's picture what the game shows, with the glow alone in b.halo.
+function glowUp(b, f, r, lut) {
+  const doc = ed.doc;
+  const glow = compositeFrame(doc, f, { rect: r, filter: shines, mode: 'export' });
+  if (lut) recolorRect(glow, doc.width, r, lut);
+  if (!b.halo && doc.layers.some(shines)) b.halo = makeBuffer(doc.width, doc.height);
+  lightUp(b.data, glow, b.halo?.data ?? null, doc.width, r);
+  b.halo?.ctx.putImageData(b.halo.image, 0, 0, r.x, r.y, r.w, r.h);
 }
 
 function onPixels({ drawing, rect }) {
   const doc = ed.doc;
   if (!doc) return;
   for (const [f, b] of cache) {
-    if (doc.layers.some((l) => celShows(l, f, drawing) && (filter(l) || (l.light && ed.mood)))) {
+    if (doc.layers.some((l) => celShows(l, f, drawing) && (filter(l) || (l.light && ed.mood) || (inGame() && shines(l))))) {
       b.dirty = unionRect(b.dirty, rect);
       if (f === shownFrame) needsDraw = true;
     }
@@ -138,13 +159,27 @@ function currentTag() {
   return doc.tags.find((t) => t.name === choice.name) ?? doc.tags[choice.index] ?? null;
 }
 
+// Frames a second the game plays this sprite's strip at, while the preview is as in the game (else null).
+function gameSpeed() {
+  if (!inGame() || ed.doc.exportSettings.mode !== 'strip') return null;
+  const { fps, speeds } = ed.project.strips;
+  return speeds[ed.doc.exportSettings.name || exportNameFor(ed.doc.path)] ?? fps;
+}
+
+function playerFor(doc, tag, start) {
+  const p = F.Player.for(doc, tag, start);
+  const fps = gameSpeed();
+  if (fps) p.durations = p.durations.map(() => 1000 / fps);
+  return p;
+}
+
 function rebuildPlayer(keepPosition = true) {
   const doc = ed.doc;
   if (!doc) return;
   const tag = currentTag();
   if (tag) choice = { name: choice.name == null ? null : tag.name, index: doc.tags.indexOf(tag) };
   const start = keepPosition && player ? player.frame : null;
-  const p = F.Player.for(doc, tag, start);
+  const p = playerFor(doc, tag, start);
   if (keepPosition && player) p.acc = player.acc;
   player = p;
   needsDraw = true;
@@ -179,9 +214,10 @@ function renderCaption() {
   if (!doc || !player) return;
   const tag = currentTag();
   const n = player.frames.length;
-  const ms = F.sequenceDuration(doc, player.frames);
+  const fps = gameSpeed();
+  const time = fps ? `${+fps.toFixed(1)} fps in the game` : `${F.sequenceDuration(doc, player.frames)} ms`;
   const mode = player.loop ? 'loops' : 'plays once';
-  caption.textContent = `${tag ? tag.name : 'All frames'} · ${plural(n, 'frame')} · ${ms} ms · ${paused ? 'paused' : mode}`;
+  caption.textContent = `${tag ? tag.name : 'All frames'} · ${plural(n, 'frame')} · ${time} · ${paused ? 'paused' : mode}`;
   caption.title = `${doc.width}×${doc.height}. Shows the visible layers that are in the game (not guide layers), and their proposals that are in the game. Click the picture to ${paused ? 'resume' : 'pause'}.`;
 }
 
@@ -254,12 +290,25 @@ function draw() {
   const H = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const bg = settings.bg;
-  ctx.fillStyle = bg === 'checker' ? checker(dpr) : backgrounds()[bg];
+  ctx.fillStyle = bg === 'checker' ? checker(dpr) : backgrounds()[inGame() ? 'dark' : bg];
   ctx.fillRect(0, 0, W, H);
   const dw = Math.round(doc.width * s * dpr);
   const dh = Math.round(doc.height * s * dpr);
   ctx.imageSmoothingEnabled = s < 1;
-  ctx.drawImage(buf.canvas, Math.round((W - dw) / 2), Math.round((H - dh) / 2), dw, dh);
+  const x = Math.round((W - dw) / 2);
+  const y = Math.round((H - dh) / 2);
+  ctx.drawImage(buf.canvas, x, y, dw, dh);
+  if (inGame() && buf.halo && 'filter' in ctx) { // light spills over: the glow again, blurred, added
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [px, strength] of [[0.8, 0.5], [2.5, 0.9]]) {
+      ctx.filter = `blur(${px * s * dpr}px)`;
+      ctx.globalAlpha = strength;
+      ctx.drawImage(buf.halo.canvas, x, y, dw, dh);
+    }
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
   needsDraw = false;
 }
 
@@ -274,7 +323,7 @@ function tick(now) {
     if (player.done) {
       // A non-looping animation rests on its last frame for a moment, then starts over.
       player.restAcc = (player.restAcc ?? 0) + dt;
-      if (player.restAcc > 900) player = F.Player.for(ed.doc, currentTag(), null);
+      if (player.restAcc > 900) player = playerFor(ed.doc, currentTag(), null);
     }
     if (player.frame !== before) needsDraw = true;
   }
@@ -282,6 +331,17 @@ function tick(now) {
 }
 
 // ---------- controls ----------
+
+function setBackground(v) {
+  const before = inGame();
+  settings.bg = v;
+  save();
+  bgSeg.sync(v);
+  needsDraw = true;
+  if (before === inGame() || !ed.doc) return;
+  invalidateAll(); // the frames are lit, or no longer
+  rebuildPlayer(true);
+}
 
 export function init(editor) {
   ed = editor;
@@ -301,8 +361,8 @@ export function init(editor) {
     SCALES.map((s) => ({ value: s, label: s === 'fit' ? 'Fit' : `${s}×`, title: s === 'fit' ? 'Fit the panel (shrinks big sprites)' : `${s}× pixels (this sprite)` })),
     settings.scale, setScale, { cls: 'pv-scale' });
   bgSeg = segmented(
-    BACKGROUNDS.map((b) => ({ ...b, html: `<span class="pv-bg-sw ${b.value}"></span>` })),
-    settings.bg, (v) => { settings.bg = v; save(); bgSeg.sync(v); needsDraw = true; }, { cls: 'pv-bg' });
+    backgroundChoices().map((b) => ({ ...b, html: `<span class="pv-bg-sw ${b.value}"></span>` })),
+    settings.bg, setBackground, { cls: 'pv-bg' });
   canvas = h('canvas', { class: 'pv-canvas', title: 'Click to pause / resume' });
   ctx = canvas.getContext('2d');
   stage = h('div', { class: 'pv-stage' }, canvas);

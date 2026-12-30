@@ -8,7 +8,7 @@
 // linked frames, frame copies and deletes and cels turned on or off; copying a drawing copies it.
 // The view blends a proposal right above its own drawing; the game gets it only with inGame.
 
-import { project } from './project.js';
+import { newMode, project } from './project.js';
 
 export const DEFAULT_DURATION = 100;
 export const TAG_DIRECTIONS = ['forward', 'reverse', 'pingpong'];
@@ -33,6 +33,7 @@ export class Layer {
     this.exported = props.exported ?? true;
     this.reference = props.reference ?? false;
     this.light = props.light ?? false; // the Light layer (a guide, at most one): where a mood keeps the colors
+    this.glow = props.glow ?? false; // a Glow layer (a guide): a strip's export writes what shines by itself from these
     this.front = props.front ?? false; // room export: drawn in front of the characters
     this.opacity = props.opacity ?? 255;
     this.proposal = proposalProps(props.proposal); // the proposal layer: {visible, inGame} or null
@@ -61,7 +62,7 @@ export class Doc {
 }
 
 export function defaultExportSettings(name = 'untitled') {
-  return { mode: 'sprite', name, dir: project.export_dir, scene: false, auto: true };
+  return { mode: newMode(), name, dir: project.export_dir, scene: false, auto: true };
 }
 
 export function createDoc(width, height, opts = {}) {

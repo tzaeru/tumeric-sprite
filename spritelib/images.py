@@ -107,13 +107,14 @@ class Snapper:
         return out
 
 
-def decode_png(data, what="the image"):
-    """(width, height, rgba) of PNG bytes; SpriteError for anything the editor cannot use."""
+def decode_png(data, what="the image", max_width=MAX_SIZE):
+    """(width, height, rgba) of PNG bytes; SpriteError for anything the editor cannot use.
+    max_width: more for a strip, whose frames are what the editor opens."""
     try:
         width, height = png.read_header(data)
     except ValueError as e:
         raise SpriteError(f"{what} is not a PNG file ({e})") from None
-    if width > MAX_SIZE or height > MAX_SIZE:
+    if width > max_width or height > MAX_SIZE:
         raise SpriteError(f"{what} is {width}x{height} pixels; the editor opens images up to "
                           f"{MAX_SIZE}x{MAX_SIZE}")
     try:

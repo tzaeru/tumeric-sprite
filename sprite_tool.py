@@ -17,7 +17,7 @@ import argparse
 import os
 import sys
 
-from spritelib import aseprite, godot, gpl, project, tqsprite
+from spritelib import aseprite, godot, gpl, project, scenes, strips, tqsprite
 
 _warned = set()  # projects whose settings warnings were printed
 
@@ -102,7 +102,7 @@ def read_aseprite(args, path):
         raise ToolError(f"{path}: could not import ({e})") from None
     root = find_root(args, path)
     if root:
-        sprite.palette, sprite.export["dir"] = settings(root).palette, settings(root).export_dir
+        settings(root).place_new(sprite)
     return sprite, warnings
 
 
@@ -147,6 +147,8 @@ def cmd_export(args):
     def one(path):
         sprite, warnings = load_sprite(path)
         try:
+            if sprite.export["mode"] == strips.MODE:
+                return export_strips(args, path, sprite, warnings)
             result = godot.export(sprite, path, project_root(args, path))
         except godot.ExportError as e:
             raise ToolError(f"{path}: {e}") from None
@@ -159,6 +161,20 @@ def cmd_export(args):
                    "(delete it if nothing uses it)" for f in result.stale)
 
     return for_each(args.files, one)
+
+
+def export_strips(args, path, sprite, warnings):
+    result = strips.export(sprite, path, project_root(args, path), replace=args.replace)
+    plain = lambda res: res[6:]  # noqa: E731  (a path in the project)
+    if result["foreign"]:
+        raise ToolError(f"{path}: nothing written. " + ", ".join(f"{plain(f['file'])} was {f['why']}" for f in result["foreign"])
+                        + ". Pass --replace to put this sprite's pictures there; a copy of the old ones is kept")
+    print(path)
+    print_list(plain(f) for f in result["files"])
+    print_list(f"warning: {w}" for w in warnings + result["warnings"])
+    print_list(f"removed: {plain(f)}" for f in result["removed"])
+    print_list(f"the old picture is kept in {f}" for f in result["copies"])
+    print_list(f"stale: {plain(f)} was exported earlier from this sprite but no longer is" for f in result["stale"])
 
 
 def cmd_to_aseprite(args):
@@ -183,7 +199,7 @@ def cmd_check(args):
             sprite, warnings = load_sprite(path)
             problems += warnings
             problems += tqsprite.check(sprite, load_palette(args, path, sprite.palette))
-            godot.output_paths(sprite, path, project_root(args, path))
+            scenes.output_paths(sprite, path, project_root(args, path))
         except (ToolError, godot.ExportError) as e:
             problems.append(str(e))
         if problems:
@@ -235,7 +251,8 @@ def cmd_info(args):
     width = max([len(l.name) for l in sprite.layers] + [4])
     for layer in reversed(sprite.layers):
         flags = [f for f, on in (("hidden", not layer.visible), ("locked", layer.locked),
-                                 (f"guide, opacity {layer.opacity}", layer.reference),
+                                 (f"guide, opacity {layer.opacity}", layer.reference and not layer.glow),
+                                 ("glow", layer.glow),
                                  ("guide: left out of the export", not layer.export and not layer.reference),
                                  ("in front of characters", layer.front and ex["mode"] == "layers")) if on]
         cels = " ".join("-" if c is None else letters(c) for c in layer.cels)
@@ -257,7 +274,9 @@ def cmd_info(args):
           f"on save {'yes' if ex['auto'] else 'no'}")
     try:
         outputs = []
-        for edition, _ in godot.editions(sprite, name):
+        if ex["mode"] == strips.MODE:
+            outputs = strips.file_names(sprite, name)
+        for edition, _ in godot.editions(sprite, name) if ex["mode"] != strips.MODE else ():
             outputs += [f"{u}.png + .tres" for u, _, _ in godot.units(sprite, edition)]
             outputs += [f"{n}.tscn" for n, _ in godot.scene_names(sprite, edition)]
         print_list((f"-> res://{ex['dir'].strip('/')}/{o}" for o in outputs), "              ")
@@ -296,6 +315,8 @@ def main(argv=None):
                 "when its export settings say so, the scene. Lists files edited in Godot (left as they are) and "
                 "old files of earlier exports.")
     p.add_argument("files", nargs="+", metavar="file.tqsprite")
+    p.add_argument("--replace", action="store_true",
+                   help="strips: also over PNGs that the sprite did not make (a copy of each is kept)")
     p.set_defaults(func=cmd_export)
 
     p = command("to-aseprite", "write an .aseprite copy of a sprite", parents=[pal])

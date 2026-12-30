@@ -19,9 +19,10 @@
 //
 // Features: an entry with `feature` ('rooms', 'moods', 'ramps': see project.js) belongs to a part
 // of the editor only some projects have. Without the feature nothing handles it and listed()
-// leaves it out, so no menu, button or cheat-sheet row shows it.
+// leaves it out, so no menu, button or cheat-sheet row shows it. `plain` is the label in a project
+// that has no use for Godot (init puts it in place).
 
-import { hasFeature } from './project.js';
+import { hasFeature, project } from './project.js';
 
 export const SHORTCUTS = [
   // Tools (ids are 'tool.' + the tool id used in registerTool; select.freehand is a Select mode)
@@ -49,12 +50,12 @@ export const SHORTCUTS = [
   // File
   { id: 'file.open', keys: ['Ctrl+O'], label: 'Open…', group: 'File', anywhere: true },
   { id: 'file.new', keys: [], label: 'New sprite…', group: 'File' }, // Firefox keeps Ctrl+N for itself
-  { id: 'file.save', keys: ['Ctrl+S'], label: 'Save (and export to Godot)', group: 'File', anywhere: true },
+  { id: 'file.save', keys: ['Ctrl+S'], label: 'Save (and export to Godot)', plain: 'Save (and write the game’s files)', group: 'File', anywhere: true },
   // Firefox's own Ctrl+Shift+S (screenshots) never opens: the handler always takes the key.
   { id: 'file.save-as', keys: ['Ctrl+Shift+S'], label: 'Save as…', group: 'File', anywhere: true },
   { id: 'file.save-aseprite', keys: [], label: 'Save .aseprite copy…', group: 'File' },
   { id: 'file.export-settings', keys: [], label: 'Game export…', group: 'File' },
-  { id: 'file.export-now', keys: [], label: 'Export to Godot now', group: 'File' },
+  { id: 'file.export-now', keys: [], label: 'Export to Godot now', plain: 'Write the game’s files now', group: 'File' },
   { id: 'file.import-image', keys: [], label: 'Import image as layer…', group: 'File' },
   { id: 'sprite.canvas-size', keys: [], label: 'Canvas size…', group: 'File' },
   { id: 'sprite.flip-h', keys: [], label: 'Flip sprite horizontally', group: 'File' },
@@ -295,6 +296,7 @@ function dispatch(e) {
 }
 
 export function init() {
+  if (!project.godot_files) for (const s of SHORTCUTS) s.label = s.plain ?? s.label;
   // A key a focused control owns stops at the document, so no window-level listener (these
   // shortcuts, the tools' Space-to-pan) takes it from the control: the key up too, since a
   // button acts on Space when it comes up. Typing keys still go on to dispatch, which lets

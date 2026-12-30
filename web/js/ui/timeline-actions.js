@@ -171,6 +171,7 @@ const PROP_LABELS = {
 
 // The eye: hiding only helps you see; a hidden layer is still in the game unless it is a guide.
 export function visibilityNote(layer) {
+  if (layer.glow && layer.exported) return 'it still shines in the game — hiding only helps you see';
   return F.isGuide(layer) ? 'a guide layer, never in the game' : 'still in the game — hiding only helps you see';
 }
 
@@ -219,12 +220,30 @@ export function setLight(index, on) {
   change(on ? 'Make Light layer' : 'Light layer off', () => {
     for (const l of ed.doc.layers) l.light = false;
     layer.light = on;
+    if (on) layer.glow = false;
     if (on && !layer.reference) {
       layer.reference = true;
       if (layer.opacity === 255) layer.opacity = 128;
     }
   });
   ed.status(on ? `"${layer.name}" is the Light layer: where it is drawn the room keeps its colors in a mood (never in the room's sheets)`
+    : `"${layer.name}" is a plain guide layer again`);
+}
+
+// A Glow layer: a guide layer whose pixels shine by themselves in the game. The export writes them as
+// a strip of their own beside the picture (name@4.glow.png). Off: it stays a plain guide layer.
+export function setGlow(index, on) {
+  const layer = ed.doc?.layers[index];
+  if (!layer || !!layer.glow === on || !ready()) return;
+  change(on ? 'Make Glow layer' : 'Glow layer off', () => {
+    layer.glow = on;
+    if (!on) return;
+    layer.light = false;
+    layer.exported = true;
+    layer.reference = true;
+    if (layer.opacity === 255) layer.opacity = 128;
+  });
+  ed.status(on ? `"${layer.name}" is a Glow layer: what is drawn on it shines by itself in the game`
     : `"${layer.name}" is a plain guide layer again`);
 }
 
@@ -239,6 +258,7 @@ function makeNormal(layer, toGame) {
   change('Make normal layer', () => {
     layer.reference = false;
     layer.light = false;
+    layer.glow = false;
     if (toGame) layer.exported = true;
     for (const d of drawings) {
       const px = d.pixels;

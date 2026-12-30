@@ -158,7 +158,7 @@ class SettingsTest(TempCase):
         self.assertEqual(settings.open_skip_png, tuple(given["open_skip_png"]))
         self.assertEqual(sorted(out), sorted([
             "name", "root", "godot", "config", "palette", "ramps", "sprites_dir", "export_dir", "skip_dirs", "untitled",
-            "default_preset", "presets", "rooms", "moods", "warnings"]))
+            "default_preset", "presets", "rooms", "moods", "strips", "godot_files", "warnings"]))
         self.assertEqual(out["warnings"], [])
         # A palette of the project's own has no ramps unless the file gives them.
         self.assertIsNone(self.settings(self.tmp, palette="art/mine.gpl").ramps)

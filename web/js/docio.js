@@ -24,9 +24,12 @@ export async function ensurePalette(editor, path = project.palette) {
 }
 
 // Opens a project file (.tqsprite, or .aseprite/.ase which the server converts) into the editor.
-// Returns the API response ({path, doc, warnings, importedFrom, recovery, exists}).
-export async function openPath(editor, path) {
-  const res = await api.openFile(path);
+// Returns the API response ({path, doc, warnings, importedFrom, recovery, exists, strip, unlike}).
+// load(path): gives that response (file-flow.js asks its questions about strips there); without one
+// (cancelled) nothing opens and null is returned.
+export async function openPath(editor, path, load = api.openFile) {
+  const res = await load(path);
+  if (!res) return null;
   const doc = await docFromJson(res.doc);
   doc.path = res.path;
   doc.importedFrom = res.importedFrom ?? null;
@@ -36,7 +39,7 @@ export async function openPath(editor, path) {
   // An import keeps pointing at the .aseprite until it is saved, so a reload imports it again.
   setUrlFile(res.importedFrom ?? res.path);
   const warnings = [...(res.warnings ?? []), ...(doc.loadWarnings ?? [])];
-  if (res.importedFrom) editor.status(`Imported ${res.importedFrom}${warnings.length ? ` · ${plural(warnings.length, 'note')}` : ''}`, warnings.length ? 'warn' : 'info');
+  if (res.importedFrom) editor.status(`${project.strips && /\.png$/i.test(res.importedFrom) ? 'Opened' : 'Imported'} ${res.importedFrom}${warnings.length ? ` · ${plural(warnings.length, 'note')}` : ''}`, warnings.length ? 'warn' : 'info');
   else if (warnings.length) editor.status(warnings.join(' · '), 'warn');
   else editor.status(`Opened ${res.path}`);
   return res;
@@ -92,6 +95,13 @@ export const dirName = (path) => String(path ?? '').split('/').slice(0, -1).join
 export const stemOf = (path) => baseName(path).replace(/\.[^.]*$/, '');
 // A folder typed by the user: 'art/export/' -> 'art/export'; empty -> fallback.
 export const cleanDir = (dir, fallback) => String(dir ?? '').trim().replace(/^\/+|\/+$/g, '') || fallback;
+// The path of a res:// path in the project.
+export const plainPath = (res) => String(res ?? '').replace(/^res:\/\//, '');
+// {name, frames, glow} of a strip's file name, as spritelib/strips.py reads it, or null.
+export function parseStrip(path) {
+  const m = /^(.+?)(?:@(\d{1,9}))?(\.glow)?\.png$/.exec(baseName(path));
+  return m && { name: m[1], frames: Math.max(1, Number(m[2] ?? 1)), glow: !!m[3] };
+}
 export const fileLabel = (doc) => (doc?.path ? baseName(doc.path) : 'Untitled');
 // The export name a source file gets by default: art/Old Oak.tqsprite -> old-oak.
 export const exportNameFor = (path) => slugify(stemOf(path ?? ''), 'sprite');
@@ -117,6 +127,13 @@ export function exportDirProblem(raw) {
   return '';
 }
 
+// The Glow layers of doc that shine in the game: those with a pixel in some frame.
+const shining = (doc) => doc.layers.filter((l) => l.glow && l.exported && (l.cels ?? []).some((d) => d?.pixels.some((p) => p >>> 24)));
+
+// The strips an export of doc writes under a name, mirroring spritelib/strips.py: name@4.png and,
+// when anything shines, name@4.glow.png.
+const stripFiles = (name, frames, glow) => ['', ...(glow ? ['.glow'] : [])].map((g) => `${name}${frames > 1 ? `@${frames}` : ''}${g}.png`);
+
 // The game files an export of doc writes, mirroring spritelib/godot.py export():
 // {mode, name, dir, dirRes, unitsRes, units: [{name, res, layers: [index], proposals: [index],
 // front}], proposals: [layer name], scenes: [{name, front, res}], files: [res path], excluded:
@@ -128,17 +145,24 @@ export function exportDirProblem(raw) {
 // when some layers are marked front, <name>-front.tscn, both in dirRes. A room's Light layer is
 // written as its light mask, <unitsRes>/light.png (plan.light). variants: [{name,
 // exportName, files}], each color variant's files (also in files), named <name>@<variant>.
+// A strip (mode 'strip', spritelib/strips.py) is one unit whose files are its PNGs, with glow: the
+// names of the layers that shine; its variants are named <name>-<variant>.
 export function exportPlan(doc, sourcePath = doc.path) {
   const ex = { ...defaultExportSettings(), ...doc.exportSettings };
-  const mode = ex.mode === 'layers' ? 'layers' : 'sprite';
+  const mode = ['layers', 'strip'].includes(ex.mode) ? ex.mode : 'sprite';
   const name = String(ex.name ?? '').trim() || exportNameFor(sourcePath);
   const dir = cleanDir(ex.dir, project.export_dir);
   const dirRes = `res://${dir}`;
   const unitsRes = mode === 'layers' ? `${dirRes}/${name}` : dirRes;
   const plan = { mode, name, dir, dirRes, unitsRes, units: [], proposals: [], scenes: [], files: [], excluded: [], light: null, error: null };
   const exported = [];
+  const strip = mode === 'strip';
+  plan.glow = strip ? shining(doc).map((l) => l.name) : [];
   doc.layers.forEach((l, i) => {
-    if (l.light) plan.excluded.push({ name: l.name, why: mode === 'layers' ? 'Light layer: the room’s light.png' : 'Light layer: only a room writes it' });
+    if (l.glow && l.exported && strip) {
+      if (!plan.glow.includes(l.name)) plan.excluded.push({ name: l.name, why: 'Glow layer: nothing drawn yet' });
+    } else if (l.glow) plan.excluded.push({ name: l.name, why: strip ? 'left out of the export' : 'Glow layer: only a strip has a glow' });
+    else if (l.light) plan.excluded.push({ name: l.name, why: mode === 'layers' ? 'Light layer: the room’s light.png' : 'Light layer: only a room writes it' });
     else if (l.reference) plan.excluded.push({ name: l.name, why: 'guide layer' });
     else if (!l.exported) plan.excluded.push({ name: l.name, why: 'left out of the export' });
     else exported.push(i);
@@ -150,7 +174,7 @@ export function exportPlan(doc, sourcePath = doc.path) {
     plan.error = exportDirProblem(dir);
   } else if (!exported.length) {
     plan.error = 'Nothing to export: every layer is a guide layer or left out of the export';
-  } else if (mode === 'sprite') {
+  } else if (mode !== 'layers') {
     plan.units.push({ name, layers: exported });
   } else {
     const seen = new Map();
@@ -174,12 +198,19 @@ export function exportPlan(doc, sourcePath = doc.path) {
     plan.variants = [];
     return plan;
   }
+  plan.proposals = exported.filter(inGame).map((i) => doc.layers[i].name);
+  if (strip) {
+    const files = (n) => stripFiles(n, doc.frames?.length ?? 1, plan.glow.length).map((f) => `${dirRes}/${f}`);
+    plan.units[0].files = files(name);
+    plan.variants = names.map((n) => ({ name: n, exportName: `${name}-${n}`, files: files(`${name}-${n}`) }));
+    plan.files = [...plan.units[0].files, ...plan.variants.flatMap((v) => v.files)];
+    return plan;
+  }
   for (const u of plan.units) {
     u.proposals = u.layers.filter(inGame);
     u.res = `${unitsRes}/${u.name}`;
     plan.files.push(`${u.res}.png`, `${u.res}.tres`);
   }
-  plan.proposals = exported.filter(inGame).map((i) => doc.layers[i].name);
   if (ex.scene) {
     plan.scenes.push({ name, front: false, res: `${dirRes}/${name}.tscn` });
     if (plan.units.some((u) => u.front)) plan.scenes.push({ name: `${name}-front`, front: true, res: `${dirRes}/${name}-front.tscn` });

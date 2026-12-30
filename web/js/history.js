@@ -35,7 +35,7 @@ const HISTORY_CAP = 300;
 let nextId = 1; // shared by all histories, so an id never matches another document's
 
 // Layer fields snapshot as they are; the proposal layer ({visible, inGame} or null) is copied.
-const LAYER_PROPS = ['name', 'visible', 'locked', 'exported', 'reference', 'light', 'front', 'opacity'];
+const LAYER_PROPS = ['name', 'visible', 'locked', 'exported', 'reference', 'light', 'glow', 'front', 'opacity'];
 const copyProposal = (p) => (p ? { ...p } : null);
 
 function snapshot(doc) {

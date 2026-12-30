@@ -26,6 +26,7 @@ The only thing special about this editor is that it offers the features and the 
 - Proposal layers: machine-made pixels kept apart from yours
 - Propose fill: fills a marked area from the rest of the drawing
 - Moods and a room overlay, if your Godot project is set up for them
+- Without Godot: PNG strips and their glow, straight into the game's folder
 - Sprites are text files that diff
 - Export, checks and conversion from the command line (`sprite_tool.py -h`)
 

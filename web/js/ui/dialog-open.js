@@ -9,6 +9,8 @@ import { openDialog, ask, formatTime } from './dialog-base.js';
 import { openFile } from './file-flow.js';
 import { openNewDialog } from './dialog-new.js';
 import { fileFilter, fileRow, folderTag, folderTitle, groupByFolder, openPicked } from './file-list.js';
+import { project } from '../project.js';
+import { plural } from '../util.js';
 import { h } from './dom.js';
 
 export const IMAGES_GROUP = 'Images (opens as a new sprite)';
@@ -26,18 +28,26 @@ const KINDS = {
   },
 };
 
+// The same in a project whose game reads strips (name@4.png).
+const STRIP = {
+  what: 'strip',
+  title: 'Opens with its frames, and its glow as a layer; it is written again when the sprite is saved',
+  badge: (f) => (f.native ? `Strip · ${baseName(f.native)} exists` : `Strip · ${plural(f.frames ?? 1, 'frame')}`),
+};
+const kindOf = (f) => (f.kind === 'png' && project.strips ? STRIP : KINDS[f.kind]);
+
 // The Open dialog's groups [{title, files, images}]: sprites by folder, then all PNG images.
 export function openGroups(files) {
   const groups = groupByFolder(files.filter((f) => f.kind !== 'png'))
     .map((g) => ({ title: folderTitle(g.folder), files: g.files, images: false }));
   const images = files.filter((f) => f.kind === 'png').sort((a, b) => a.path.localeCompare(b.path));
-  if (images.length) groups.push({ title: IMAGES_GROUP, files: images, images: true });
+  if (images.length) groups.push({ title: project.strips ? 'Strips (the game’s pictures)' : IMAGES_GROUP, files: images, images: true });
   return groups;
 }
 
 // extra: shown under the name (the folder, in groups that mix folders).
 function row(f, onPick, thumbs, extra = null) {
-  const kind = KINDS[f.kind];
+  const kind = kindOf(f);
   return fileRow(f, onPick, {
     thumb: thumbs.box(f, 'of-thumb', 64, 44, { describe: true }),
     extra,
@@ -71,8 +81,9 @@ export function openOpenDialog(ed) {
 
   const pick = async (f) => {
     let path = f.path;
+    let picture = false; // a strip itself, whatever sprite was made from it
     if (f.kind !== 'tqsprite' && f.native) {
-      const what = KINDS[f.kind]?.what ?? 'file';
+      const what = kindOf(f)?.what ?? 'file';
       const choice = await ask({
         title: 'Open the existing sprite?',
         message: h('span', {}, h('code', {}, f.native), ` was made from this ${what} earlier.`),
@@ -86,9 +97,10 @@ export function openOpenDialog(ed) {
       });
       if (!choice) return;
       if (choice === 'native') path = f.native;
+      else picture = true;
     }
     await openPicked(ctrl, list, path, async () => {
-      if (await openFile(path)) ctrl.close(path);
+      if (await openFile(path, { picture })) ctrl.close(path);
     });
   };
 
@@ -99,7 +111,7 @@ export function openOpenDialog(ed) {
     body: [
       h('div', { class: 'of-top' }, filter),
       list,
-      h('p', { class: 'of-note muted' }, 'Aseprite files and PNG images open as a copy: Save writes a .tqsprite next to them and never changes the original. Image colors are snapped to the palette.'),
+      h('p', { class: 'of-note muted' }, project.strips ? 'Strips and Aseprite files open as a new sprite: Save writes a .tqsprite next to them, with its layers. A strip is then written from it; an Aseprite file is never changed.' : 'Aseprite files and PNG images open as a copy: Save writes a .tqsprite next to them and never changes the original. Image colors are snapped to the palette.'),
     ],
     focus: filter,
     onClose: () => thumbs.close(),

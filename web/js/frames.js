@@ -210,7 +210,7 @@ export function duplicateLayer(doc, index) {
   const layer = createLayer(doc, {
     name: uniqueLayerName(doc, `${src.name} copy`),
     visible: src.visible, locked: false, exported: src.exported, front: src.front,
-    reference: src.reference, opacity: src.opacity, proposal: src.proposal,
+    reference: src.reference, glow: src.glow, opacity: src.opacity, proposal: src.proposal,
   });
   const copies = new Map();
   layer.cels = src.cels.map((d) => {
