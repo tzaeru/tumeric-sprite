@@ -1,8 +1,8 @@
 import { describe, it, assert } from './runner.js';
 import { Palette } from '../palette.js';
-import { rgba, ellipse } from '../pixels.js';
+import { rgba, ellipse, withAlpha } from '../pixels.js';
 import { shapeBox, rectPixels, ellipsePixels } from '../tools/shapes.js';
-import { gradientColor, rampRun } from '../tools/gradient.js';
+import { gradientColor, rampRun, fadeRun } from '../tools/gradient.js';
 import { pickedColor } from '../tools/eyedropper.js';
 import { prepareForLayer, pastePosition } from '../clipboard.js';
 
@@ -86,21 +86,26 @@ describe('tools: gradient', () => {
     const ramp = paint({ ...g, dither: 'bayer4', colors: rampRun(PAL, A, B) }, 30, 4).flat();
     assert.deepEqual([...new Set(ramp)].sort(), [10, 11, 12, 13, 14].map(C).sort(), 'all five swatches, nothing else');
   });
+  it('Fade: one color down to nothing, in steps of its opacity', () => {
+    const fade = fadeRun(withAlpha(C(12), 200));
+    assert.deepEqual(fade.map((c) => c >>> 24), [200, 175, 150, 125, 100, 75, 50, 25, 0]);
+    assert.ok(fade.slice(0, -1).every((c) => PAL.indexOf(c) === 12) && fade.at(-1) === 0, 'the same color, then empty');
+  });
 });
 
 describe('colors from outside the palette', () => {
-  it('the eyedropper and pasting snap them to the palette; pasting drops faint pixels; guide layers keep colors', () => {
-    assert.deepEqual(pickedColor(PAL, 0), { color: 0, snapped: false });
-    assert.deepEqual(pickedColor(PAL, (C(40) & 0xffffff) >>> 0), { color: 0, snapped: false }, 'alpha 0');
-    assert.deepEqual(pickedColor(PAL, C(40)), { color: C(40), snapped: false });
+  it('the eyedropper and pasting snap them to the palette and keep the opacity; guide layers keep colors', () => {
+    assert.deepEqual(pickedColor(PAL, 0), { color: 0, alpha: 0, snapped: false });
+    assert.deepEqual(pickedColor(PAL, (C(40) & 0xffffff) >>> 0), { color: 0, alpha: 0, snapped: false }, 'alpha 0');
+    assert.deepEqual(pickedColor(PAL, C(40)), { color: C(40), alpha: 255, snapped: false });
+    assert.deepEqual(pickedColor(PAL, withAlpha(C(40), 90)), { color: C(40), alpha: 90, snapped: false }, 'the solid color and its opacity');
     const p = pickedColor(PAL, rgba(41, 124, 214));
     assert.ok(p.snapped && PAL.indexOf(p.color) === 41);
     const src = Uint32Array.from([0, rgba(100, 44, 156, 255), rgba(9, 9, 9, 100), rgba(9, 9, 9, 200), C(3)]);
     const out = prepareForLayer(src, PAL, false);
     assert.equal(out[0], 0);
     assert.equal(PAL.indexOf(out[1]), 100, 'nearest palette color');
-    assert.equal(out[2], 0, 'alpha < 128 -> transparent');
-    assert.ok(out[3] >>> 24 === 255 && PAL.indexOf(out[3]) >= 0, 'alpha >= 128 -> an opaque palette color');
+    assert.ok(out[2] >>> 24 === 100 && PAL.indexOf(out[2]) >= 0, 'a palette color, as faint as it was');
     assert.equal(out[4], C(3));
     assert.deepEqual(Array.from(prepareForLayer(src, PAL, true)), Array.from(src));
     assert.ok(out !== src && src[2] === rgba(9, 9, 9, 100), 'source untouched');

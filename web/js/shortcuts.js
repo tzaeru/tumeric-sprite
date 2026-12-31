@@ -35,6 +35,8 @@ export const SHORTCUTS = [
   { id: 'tool.gradient', keys: ['Shift+G'], label: 'Gradient (dithered, primary to secondary color)', group: 'Tools' },
   { id: 'tool.eyedropper', keys: ['I'], label: 'Eyedropper (hold Alt with a paint tool)', group: 'Tools' },
   { id: 'tool.shade', keys: ['D'], label: 'Shade (lighter / darker within the ramp)', group: 'Tools', feature: 'ramps' },
+  { id: 'tool.opacity', keys: ['A'], label: 'Transparency (make pixels see-through; right button: solid)', group: 'Tools' },
+  { id: 'tool.specials', keys: ['S'], label: 'Special values (what the game should know about a pixel)', group: 'Tools' },
   { id: 'tool.select', keys: ['M'], label: 'Select a rectangle', group: 'Tools' },
   { id: 'select.freehand', keys: ['Q'], label: 'Select freehand (lasso)', group: 'Tools' },
   { id: 'tool.wand', keys: ['W'], label: 'Magic wand', group: 'Tools' },
@@ -64,6 +66,7 @@ export const SHORTCUTS = [
   { id: 'sprite.rotate-ccw', keys: [], label: 'Rotate sprite 90° counter-clockwise', group: 'File' },
   { id: 'sprite.rotate-180', keys: [], label: 'Rotate sprite 180°', group: 'File' },
   { id: 'sprite.variants', keys: [], label: 'Color variants…', group: 'File' },
+  { id: 'sprite.specials', keys: [], label: 'Special values of the project…', group: 'File' },
 
   // Edit
   { id: 'edit.undo', keys: ['Ctrl+Z'], label: 'Undo', group: 'Edit', repeat: true },
@@ -77,6 +80,7 @@ export const SHORTCUTS = [
   { id: 'edit.rotate', keys: ['Ctrl+R'], label: 'Rotate 90° clockwise (selection or drawing)', group: 'Edit' },
   { id: 'edit.rotate-by', keys: ['Ctrl+Shift+R'], label: 'Rotate by angle… (selection or drawing)', group: 'Edit' },
   { id: 'edit.replace-color', keys: ['Shift+R'], label: 'Replace color…', group: 'Edit' },
+  { id: 'edit.opacity', keys: [], label: 'Transparency… (selection or drawing)', group: 'Edit' },
   { id: 'edit.outline', keys: ['Shift+O'], label: 'Outline… (primary color)', group: 'Edit' },
   { id: 'proposal.fill', keys: [], label: 'Propose fill…', group: 'Edit' },
 
@@ -123,6 +127,8 @@ export const SHORTCUTS = [
 
   // View
   { id: 'view.grid', keys: ['#'], label: 'Pixel grid', group: 'View' },
+  { id: 'view.transparency', keys: ['Shift+A'], label: 'Transparency view: red corners on pixels that are not solid', group: 'View' },
+  { id: 'view.specials', keys: ['Shift+S'], label: 'Marks of special values with every tool', group: 'View' },
   { id: 'view.fit', keys: ['Ctrl+0'], label: 'Fit to window', group: 'View' },
   { id: 'view.actual', keys: ['Ctrl+1'], label: 'Actual pixels (1x)', group: 'View' },
   { id: 'view.zoom-in', keys: ['+', '='], label: 'Zoom in', group: 'View', repeat: true },

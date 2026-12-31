@@ -96,7 +96,7 @@ def test_layout_fits_every_window_size(browser, server, artifacts):
                 bar = b.rect('#toolbar')
                 tools = b.js('return [...document.querySelectorAll("#toolbar .tool-btn")].map((t) => { const r = t.getBoundingClientRect(); '
                              'return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, id: t.dataset.tool}; })')
-                assert len(tools) == 12, tools  # no Hand (Space / middle drag pan), Lasso is Select's Freehand
+                assert len(tools) == 14, tools  # no Hand (Space / middle drag pan), Lasso is Select's Freehand
                 hidden = [t['id'] for t in tools if not inside(t, bar)]
                 assert not hidden, '%s: tools out of sight: %s' % (where, hidden)
                 assert b.js('const t = document.querySelector("#toolbar"); return t.scrollHeight <= t.clientHeight'), where

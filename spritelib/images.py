@@ -1,11 +1,12 @@
-"""Plain images in the editor: PNG files opened as sprites (colors snapped to the project palette)
-and the small previews the file lists show (Open, Compare with…, the start panel)."""
+"""Plain images in the editor: PNG files opened as sprites (colors snapped to the project palette,
+transparency kept) and the small previews the file lists show (Open, Compare with…, the start panel)."""
 import struct
 from array import array
 from collections import Counter
 
-from . import png
-from .tqsprite import MAX_SIZE, Drawing, Layer, Sprite, SpriteError, normalize, read_source, slugify, u32, u32_bytes
+from . import png, specials
+from .tqsprite import (MAX_SIZE, Drawing, Layer, Sprite, SpriteError, half_transparent, normalize, read_source, slugify,
+                       u32, u32_bytes)
 
 PNG_EXTENSIONS = (".png",)
 THUMB_MAX = 96  # longest side of a thumbnail
@@ -58,34 +59,31 @@ class Snapper:
         return best
 
     def map_pixel(self, v):
-        """(new value, alpha was cut, color was changed) for a 32-bit pixel value: alpha below 128
-        becomes transparent, anything else an opaque palette color."""
+        """(new value, color was changed) for a 32-bit pixel value: a palette color with the alpha it
+        had; an empty pixel is 0."""
         a = v >> 24
-        if a < 128:
-            return 0, a > 0, False
+        if not a:
+            return 0, False
         src = _rgb(v)
         remapped = src not in self.exact
         r, g, b = self.colors[self.nearest(*src)] if remapped else src
-        return r | g << 8 | b << 16 | 0xFF000000, a != 255, remapped
+        return r | g << 8 | b << 16 | a << 24, remapped
 
     def snap(self, rgba):
         """(snapped RGBA, notes): map_pixel() for every pixel. notes = {"remapped": pixels whose color
-        changed, "colors": {source (r, g, b): palette (r, g, b)}, "semi": pixels whose alpha was cut
-        to 0 or 255}."""
+        changed, "colors": {source (r, g, b): palette (r, g, b)}, "semi": half-transparent pixels,
+        which stay so}."""
         values = u32(rgba)
         table, flagged = {}, []
         for v in set(values):
-            table[v], semi, remapped = self.map_pixel(v)
-            if semi or remapped:
-                flagged.append((v, semi, remapped))
-        notes = {"remapped": 0, "colors": {}, "semi": 0}
-        counts = Counter(values) if flagged else None
-        for v, semi, remapped in flagged:
+            table[v], remapped = self.map_pixel(v)
             if remapped:
-                notes["remapped"] += counts[v]
-                notes["colors"][_rgb(v)] = _rgb(table[v])
-            if semi:
-                notes["semi"] += counts[v]
+                flagged.append(v)
+        notes = {"remapped": 0, "colors": {}, "semi": half_transparent(rgba)}
+        counts = Counter(values) if flagged else None
+        for v in flagged:
+            notes["remapped"] += counts[v]
+            notes["colors"][_rgb(v)] = _rgb(table[v])
         if all(table[v] == v for v in table):
             return bytes(rgba), notes
         return u32_bytes(map(table.__getitem__, values)), notes
@@ -102,9 +100,13 @@ class Snapper:
             out.append(f"{notes['remapped']} pixel(s) in {len(colors)} color(s) not in the palette were "
                        f"changed to the nearest palette color ({sample}{more})")
         if notes["semi"]:
-            out.append(f"{notes['semi']} semi-transparent pixel(s) were made fully opaque or transparent "
-                       "(cut-off at alpha 128)")
+            out.append(kept_transparent(notes["semi"]))
         return out
+
+
+def kept_transparent(n):
+    """The note of an import that found n half-transparent pixels."""
+    return f"{n} half-transparent pixel(s) were kept (Edit › Transparency… makes them solid or empty)"
 
 
 def decode_png(data, what="the image", max_width=MAX_SIZE):
@@ -125,14 +127,16 @@ def decode_png(data, what="the image", max_width=MAX_SIZE):
 
 def read_png(source, palette, name=None):
     """(Sprite, warnings) for a PNG file path or its bytes: one layer called "Image" holding the
-    picture with its colors snapped to `palette` (a gpl.Palette). The export is set up like an
+    picture with its colors snapped to `palette` (a gpl.Palette), and the special values an export
+    of the editor left in the file. The export is set up like an
     Aseprite import: one sprite named after the file."""
     data, stem = read_source(source, name)
     width, height, rgba = decode_png(data)
     snapper = Snapper(palette)
     rgba, notes = snapper.snap(rgba)
-    warnings = snapper.describe(notes)
-    sprite = Sprite(width, height, layers=[Layer("Image", [0], [Drawing(0, 0, width, height, rgba)])],
+    values, unread = specials.from_png_text(png.read_text(data), width, height)
+    warnings = snapper.describe(notes) + unread
+    sprite = Sprite(width, height, layers=[Layer("Image", [0], [Drawing(0, 0, width, height, rgba, specials=values)])],
                     export={"mode": "sprite", "name": slugify(stem, "sprite") if stem else ""})
     normalize(sprite)
     if sprite.layers[0].drawings[0].is_empty():

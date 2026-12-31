@@ -19,6 +19,11 @@ mode writes `<name>.tscn` with the layers behind the characters and, when some l
 `front`, `<name>-front.tscn` with those (it goes after the player node in a room). Scenes are
 always in `<dir>` itself.
 
+Special values (specials.py) go into the text of the sheet, for the cell of each frame that has them,
+and into the SpriteFrames, where a running game can read them (Godot's import drops a PNG's text):
+metadata/specials = {animation: {frame: [{"key", "value"?, "x", "y"}]}}, x and y in pixels of the frame,
+only for frames that have some. Neither is written for a sprite without them.
+
 Color variants (Sprite.variants) export too: each as the files of the sprite under the name
 `<name>@<variant>` (`<name>@<variant>.png`, `.tres`, `.tscn`; a room's `<name>@<variant>/` folder
 and scenes), beside the base's, with the palette colors of its map swapped. The scene's root node
@@ -39,8 +44,8 @@ import re
 import secrets
 import struct
 
-from . import gpl, png, project
-from .tqsprite import (NAME_RE, atomic_write, blit, frame_image, layer_frame_image, path_problem, recolor, slugify,
+from . import gpl, png, project, specials
+from .tqsprite import (NAME_RE, atomic_write, blit, frame_image, layer_frame_image, path_problem, slugify,
                        variant_lut)
 
 GENERATOR = "tumeric-sprite-editor"  # ownership marker in everything the export writes
@@ -306,25 +311,27 @@ def animations(sprite):
 
 
 def _cells(sprite, layer_ids, cache, lut=None):
-    """Unique frame images of a unit and the cell each frame shows: (images, frame -> cell), with
-    the colors of lut (see recolor) swapped."""
-    by_cels, by_image, images, frame_cell = {}, {}, [], []
+    """Unique frames of a unit and the cell each frame shows: (images, their special values, frame ->
+    cell), with the colors of lut (see recolor) swapped. Frames that look the same but have other
+    special values are not the same."""
+    by_cels, by_image, images, values, frame_cell = {}, {}, [], [], []
     for f in range(len(sprite.frames)):
         key = tuple(sprite.layers[i].cels[f] for i in layer_ids)
         c = by_cels.get(key)
         if c is None:
             if len(layer_ids) == 1:
-                img = layer_frame_image(sprite, layer_ids[0], f, cache)
+                img = layer_frame_image(sprite, layer_ids[0], f, cache, lut=lut)
             else:
-                img = frame_image(sprite, f, layer_ids, cache)
-            img = recolor(img, lut)
-            c = by_image.get(img)
+                img = frame_image(sprite, f, layer_ids, cache, lut)
+            here = specials.of_layers(sprite, layer_ids, f)
+            c = by_image.get((img, here))
             if c is None:
-                c = by_image[img] = len(images)
+                c = by_image[img, here] = len(images)
                 images.append(img)
+                values.append(here)
             by_cels[key] = c
         frame_cell.append(c)
-    return images, frame_cell
+    return images, values, frame_cell
 
 
 def _pack(images, w, h):
@@ -344,7 +351,23 @@ def _pack(images, w, h):
     return sw, sh, bytes(sheet), spots
 
 
-def _tres(uid, png_res, png_uid, spots, w, h, frame_cell, anims, durations, source_res):
+def _specials_meta(anims, frame_cell, values):
+    """The metadata/specials line of a SpriteFrames as a list of lines (see the top of this file).
+    Keys are sorted, as Godot writes them."""
+    def entry(x, y, key, value):
+        text = f'"{_esc(value)}"' if isinstance(value, str) else _f64(value) if isinstance(value, float) else str(value)
+        return _dict([("key", f'"{_esc(key)}"')] + ([] if value is None else [("value", text)]) + [("x", x), ("y", y)])
+
+    out = []
+    for name, seq, _ in sorted(anims):
+        frames = [f"{i}: [{', '.join(entry(*e) for e in values[frame_cell[f]])}]" for i, f in enumerate(seq)
+                  if values[frame_cell[f]]]
+        if frames:
+            out.append(f'"{_esc(name)}": {{\n' + ",\n".join(frames) + "\n}")
+    return ["metadata/specials = {\n" + ",\n".join(out) + "\n}"] if out else []
+
+
+def _tres(uid, png_res, png_uid, spots, w, h, frame_cell, anims, durations, source_res, values):
     ext_id = "1_" + _short_id(png_res)
     uid_attr = f' uid="{png_uid}"' if png_uid else ""
     out = [f'[gd_resource type="SpriteFrames" format=3 uid="{uid}"]', "",
@@ -368,7 +391,7 @@ def _tres(uid, png_res, png_uid, spots, w, h, frame_cell, anims, durations, sour
                            for f in seq)
         texts.append(_dict([("frames", f"[{frames}]"), ("loop", "1" if loop else "0"),
                             ("name", f'&"{_esc(name)}"'), ("speed", _f64(1000 / base))]))
-    out += ["[resource]", "animations = [" + ", ".join(texts) + "]",
+    out += ["[resource]", "animations = [" + ", ".join(texts) + "]", *_specials_meta(anims, frame_cell, values),
             f'metadata/generator = "{GENERATOR}"', f'metadata/source = "{_esc(source_res)}"',
             _HASH_LINE.format("")]
     return _stamp("\n".join(out) + "\n")
@@ -544,7 +567,7 @@ def export(sprite, source_path, project_root, previous_dir=None, regenerate=(), 
              for edition, v in editions(sprite, name)]
     anims = animations(sprite)
     w, h = sprite.width, sprite.height
-    outputs, cache = [], {}
+    outputs = []
     pairs = []  # (png path, tres path) per unit: a SpriteFrames only fits its own sheet
     moves = {}  # target path -> where that file is now (flat in the export folder)
 
@@ -566,9 +589,9 @@ def export(sprite, source_path, project_root, previous_dir=None, regenerate=(), 
     scenes = []  # (scene path, [tres paths of its children])
     size = (w, h) if sprite.export["mode"] == "sprite" else None
     for edition, lut, plan in plans:  # the sprite, then each color variant
-        children = []
+        children, cache = [], {}
         for unit, layer_ids, layer_index in plan:
-            images, frame_cell = _cells(sprite, layer_ids, cache, lut)
+            images, values, frame_cell = _cells(sprite, layer_ids, cache, lut)
             sw, sh, sheet, spots = _pack(images, w, h)
             if max(sw, sh) > GODOT_TEXTURE_MAX:
                 warnings.append(f"{unit}.png is {sw}x{sh} px; Godot cannot import textures over "
@@ -576,9 +599,10 @@ def export(sprite, source_path, project_root, previous_dir=None, regenerate=(), 
             png_path, tres_path = target(unit + ".png"), target(unit + ".tres")
             png_res, tres_res = f"{dir_res}/{unit}.png", f"{dir_res}/{unit}.tres"
             tres_uid = _keep_uid(moves.get(tres_path, tres_path))
-            png_data = png.encode_rgba(sw, sh, sheet, {"Software": GENERATOR, "Source": source_res}, "Hash")
+            text = {"Software": GENERATOR, "Source": source_res, **specials.png_text(specials.placed(values, spots))}
+            png_data = png.encode_rgba(sw, sh, sheet, text, "Hash")
             tres_text = _tres(tres_uid, png_res, import_uid(moves.get(png_path, png_path)), spots, w, h,
-                              frame_cell, anims, sprite.frames, source_res)
+                              frame_cell, anims, sprite.frames, source_res, values)
             outputs += [(png_path, png_res, png_data), (tres_path, tres_res, tres_text.encode("utf-8"))]
             pairs.append((png_path, tres_path))
             node = "AnimatedSprite2D" if layer_index is None else sprite.layers[layer_index].name

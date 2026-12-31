@@ -7,6 +7,7 @@ import * as shortcuts from '../shortcuts.js';
 import { toolList, currentTool, getTool, selectTool, toolProblem, OPTIONS } from '../tools/index.js';
 import { ICONS } from '../icons.js';
 import { $, h, esc, actionButton, segmented } from './dom.js';
+import { specialsButton } from './specials.js';
 
 let ed;
 let toolbarEl;
@@ -132,6 +133,7 @@ function renderViewControls() {
   const zoomLabel = actionButton('view.actual', { cls: 'zoom-label', title: 'Zoom — click for actual pixels (1x)' });
   const button = (id, icon) => actionButton(id, { icon, cls: 'icon-btn ghost' });
   const grid = button('view.grid', ICONS.grid);
+  const clear = button('view.transparency', ICONS.transparency);
   const room = ed.project.rooms ? button('view.room', ICONS.room) : null; // only a project with rooms has the overlay
   viewEl.append(...[
     button('view.zoom-out', ICONS.zoomOut),
@@ -140,13 +142,17 @@ function renderViewControls() {
     button('view.fit', ICONS.fit),
     h('span', { class: 'opts-sep' }),
     grid,
+    clear,
     room,
+    specialsButton(ed),
   ].filter(Boolean));
   const sync = () => {
     zoomLabel.textContent = `${ed.view?.zoom ?? 1}×`;
     grid.classList.toggle('active', !!ed.grid.pixel);
+    clear.classList.toggle('active', ed.transparency);
     room?.classList.toggle('active', !!ed.roomOverlay);
   };
+  ed.on('transparency', sync);
   ed.on('room', sync);
   ed.on('view', sync);
   ed.on('doc', sync);
@@ -170,6 +176,7 @@ export function init(editor) {
   ed.on('selection', syncOptions);
   // Another palette: tools and options that need ramps come and go, and hints name its ramps.
   ed.on('color', () => {
+    syncOptions(); // the opacity to paint with
     if (ed.palette === renderedPalette) return;
     renderedPalette = ed.palette;
     syncToolbar();

@@ -4,6 +4,7 @@
 import { Doc, Layer, Drawing, DEFAULT_DURATION, TAG_DIRECTIONS, defaultExportSettings, layerDrawings, newProposalDrawing } from './doc.js';
 import { bbox, copyRect, pasteRect } from './pixels.js';
 import { project } from './project.js';
+import * as specials from './specials.js';
 import { clamp } from './util.js';
 
 // ---------- bytes ----------
@@ -76,6 +77,7 @@ export async function docFromJson(json) {
       : (l.drawings ?? []).some((d) => d?.proposal) ? { visible: true, inGame: false } : null;
     const drawings = await Promise.all((l.drawings ?? []).map(async (d, di) => {
       const drawing = new Drawing(di, await decode(d, `drawing ${di}`));
+      drawing.specials = specials.fromJson(d.specials, W, H);
       if (proposal && d.proposal) drawing.proposal = newProposalDrawing({ width: W, height: H }, await decode(d.proposal, `drawing ${di} proposal`));
       return drawing;
     }));
@@ -130,13 +132,14 @@ export async function docFromJson(json) {
 // snapshotDoc copies everything synchronously (structure and the cropped pixels), so the doc may
 // change while encodeSnapshot compresses: a save writes exactly the state it started from.
 // opts.pixelsOf(drawing) gives the pixels to write for a drawing (default drawing.pixels), e.g.
-// with floating pixels pasted in.
+// with floating pixels pasted in, and opts.specialsOf(drawing) its special values.
 //
 // A layer with a proposal layer gets "proposal": {visible, game} after "opacity", and each of
 // its drawings whose proposal has pixels gets "proposal" (cropped the same way) as its last key.
 // Nothing else changes, so a sprite without proposals gives exactly the JSON it always did.
+// "specials" (a drawing's special values, [[x, y, key, value?]]) comes before its proposal, and
 // "variants" (color variants, palette index -> palette index) likewise only when there are some.
-export function snapshotDoc(doc, { pixelsOf = (d) => d.pixels } = {}) {
+export function snapshotDoc(doc, { pixelsOf = (d) => d.pixels, specialsOf = (d) => d.specials } = {}) {
   const W = doc.width;
   const H = doc.height;
   const crop = (d) => {
@@ -163,7 +166,9 @@ export function snapshotDoc(doc, { pixelsOf = (d) => d.pixels } = {}) {
     out.drawings = list.map((d) => {
       const c = crop(d);
       const p = layer.proposal && d.proposal ? crop(d.proposal) : null;
-      return p ? { ...(c ?? { x: 0, y: 0, w: 0, h: 0, pixels: null }), proposal: p } : c;
+      const s = specialsOf(d);
+      if (!p && !s.length) return c;
+      return { ...(c ?? { x: 0, y: 0, w: 0, h: 0, pixels: null }), ...(s.length ? { specials: specials.toJson(s) } : {}), ...(p ? { proposal: p } : {}) };
     });
     return out;
   });
@@ -201,6 +206,7 @@ export async function encodeSnapshot(snap) {
     ...l,
     drawings: await Promise.all(l.drawings.map(async (d) => {
       const out = await encode(d);
+      if (d?.specials) out.specials = d.specials;
       if (d?.proposal) out.proposal = await encode(d.proposal);
       return out;
     })),

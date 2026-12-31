@@ -5,21 +5,24 @@
 // and written to the system clipboard as a PNG when the browser allows. Paste makes a floating
 // selection at the original position (the middle of the view if that is off the canvas).
 // Images from other apps (a screenshot, an image copied in a browser) arrive through the 'paste'
-// event; their colors snap to the nearest palette color (alpha < 128 = transparent) unless the
-// current layer is a guide layer. Pasting our own PNG back pastes the positioned original.
+// event; their colors snap to the nearest palette color, keeping their transparency, unless the
+// current layer is a guide layer. Pasting our own PNG back pastes the positioned original. The special
+// values of copied pixels go along within the editor (specials.js).
 
 import * as shortcuts from './shortcuts.js';
 import * as sel from './selection.js';
 import { strokeActive, guarded } from './tools/index.js';
 import { bytesToBase64, base64ToBytes, deflate, inflate } from './codec.js';
 import { decodeImage, pixelCanvas } from './canvas.js';
+import { hasHalf } from './pixels.js';
+import { fromJson, toJson } from './specials.js';
 import { loadJSON, saveJSON } from './util.js';
 
 const STORE_KEY = 'tq-sprite-clipboard';
 const MAX_PIXELS = 4096 * 4096;
 
 let ed = null;
-let clip = null; // {x, y, w, h, pixels, mask, reference, hash, time}
+let clip = null; // {x, y, w, h, pixels, mask, specials, reference, hash, time}
 let pendingPaste = 0;
 
 // ---------- pure helpers (exported for tests) ----------
@@ -42,7 +45,7 @@ function clipHash(w, h, pixels) {
 }
 
 // Pixels as they may go into a layer: guide (reference) layers keep any color; other layers get palette
-// colors only (alpha < 128 -> transparent, else the nearest palette color, fully opaque).
+// colors only (the nearest one, with the pixel's own alpha).
 export function prepareForLayer(pixels, palette, reference) {
   return reference ? pixels.slice() : palette.snapBuffer(pixels.slice());
 }
@@ -67,6 +70,7 @@ async function encodeClip(c) {
     v: 1, time: c.time, x: c.x, y: c.y, w: c.w, h: c.h, hash: c.hash, reference: !!c.reference,
     pixels: bytesToBase64(await deflate(u8(c.pixels))),
     mask: c.mask ? bytesToBase64(await deflate(c.mask)) : null,
+    ...(c.specials?.length ? { specials: toJson(c.specials) } : {}),
   };
 }
 
@@ -81,7 +85,7 @@ async function decodeClip(o) {
     mask = await inflate(base64ToBytes(o.mask));
     if (mask.length !== o.w * o.h) return null;
   }
-  return { x: o.x, y: o.y, w: o.w, h: o.h, pixels, mask, reference: !!o.reference, hash: o.hash, time: o.time };
+  return { x: o.x, y: o.y, w: o.w, h: o.h, pixels, mask, specials: fromJson(o.specials, o.w, o.h), reference: !!o.reference, hash: o.hash, time: o.time };
 }
 
 // ---------- storage and the system clipboard (best effort, never throws) ----------
@@ -148,7 +152,8 @@ function pasteClip(c, label = 'Paste') {
     ed.status(`The pasted image is ${c.w}×${c.h}, larger than the canvas (${W}×${H}): what lies outside the canvas is cut off when it drops`, 'warn');
   } else {
     const snapped = !layer.reference && c.reference ? ' · colors snapped to the palette' : '';
-    ed.status(`Pasted ${c.w}×${c.h}${snapped} — drag to place it, Enter drops it, Esc cancels`);
+    const faint = label === 'Paste image' && hasHalf(pixels) ? ' · it has half-transparent pixels (Edit › Transparency… can make them solid)' : '';
+    ed.status(`Pasted ${c.w}×${c.h}${snapped}${faint} — drag to place it, Enter drops it, Esc cancels`);
   }
 }
 

@@ -18,6 +18,9 @@ replace=True, and even then keeps a copy of each picture that goes, in keep_dir.
 exactly what the sprite makes is no reason to ask: it is left as it is. The files of another sprite
 that still exists are never replaced.
 
+Special values (specials.py) are in the text of the picture, those drawn on a Glow layer too: a game
+finds all of a sprite's in one file. read() takes them back.
+
 A color variant's strips are called `<name>-<variant>`: after an @ only the number of frames goes.
 """
 import hashlib
@@ -25,10 +28,10 @@ import os
 import re
 import struct
 
-from . import godot, images, png, project
+from . import godot, images, png, project, specials
 from .godot import ExportError
 from .tqsprite import (MAX_FRAMES, MAX_SIZE, NAME_RE, Drawing, Layer, Sprite, SpriteError, atomic_write, blit, clean,
-                       cut, layer_frame_image, normalize, over, recolor, slugify)
+                       cut, frame_image, normalize, slugify)
 
 MODE = "strip"
 GLOW = ".glow"
@@ -70,41 +73,40 @@ def color_file(path):
 
 def read(path, palette, snap=False, duration=None):
     """(Sprite, warnings, notes) of the strip at path (the picture, not the glow). Its pixels are
-    what the file has, so writing them again changes nothing; with snap they become opaque colors of
-    the palette. notes: what snap would change or has changed, or None:
-    {"remapped": pixels of colors the palette does not have, "colors": those colors as
-    #rrggbb, "semi": half-transparent pixels}."""
+    what the file has, so writing them again changes nothing; with snap they become colors of the
+    palette. notes: what snap would change or has changed, or None: {"remapped": pixels of colors
+    the palette does not have, "colors": those colors as #rrggbb}."""
     folder, base = os.path.split(path)
     name, frames, _ = parse_name(base)
     if frames > MAX_FRAMES:
         raise SpriteError(f"{base} has more than {MAX_FRAMES} frames")
-    width, height, rgba = _picture(path, frames)
+    width, height, rgba, text = _picture(path, frames)
     if width % frames:
         raise SpriteError(f"{base} is {width} pixels wide, which {frames} frames do not divide evenly")
-    warnings = []
+    values, warnings = specials.from_png_text(text, width, height)
     snapper = images.Snapper(palette)
-    notes = {"remapped": 0, "colors": set(), "semi": 0}
+    notes = {"remapped": 0, "colors": set()}
 
     def layer(title, pixels, **props):
         snapped, found = snapper.snap(pixels)
         notes["remapped"] += found["remapped"]
         notes["colors"].update("#%02x%02x%02x" % c for c in found["colors"])
-        notes["semi"] += found["semi"]
         pixels = snapped if snap else pixels
         w = width // frames
         drawings, cels = [], []
         for f in range(frames):
             image = cut(pixels, width, f * w, 0, w, height)
-            empty = not image[3::4].strip(b"\0")
+            here = [] if props else [(x - f * w, y, key, value) for x, y, key, value in values if x // w == f]
+            empty = not image[3::4].strip(b"\0") and not here
             cels.append(None if empty else len(drawings))
             if not empty:
-                drawings.append(Drawing(0, 0, w, height, image))
+                drawings.append(Drawing(0, 0, w, height, image, specials=here))
         return Layer(title, cels, drawings, **props)
 
     layers = [layer("Image", rgba)]
     glow = path[:-len(".png")] + GLOW + ".png"
     if os.path.isfile(glow):
-        gw, gh, shine = _picture(glow, frames)
+        gw, gh, shine, _ = _picture(glow, frames)
         if (gw, gh) == (width, height):
             layers.append(layer("Glow", shine, reference=True, glow=True, opacity=128))
         else:
@@ -115,54 +117,35 @@ def read(path, palette, snap=False, duration=None):
         warnings.append(f"the editor writes strips under names of a-z, 0-9, - and _: this one will be {slug}")
     sprite = Sprite(width // frames, height, layers=layers, export={"mode": MODE, "name": slug},
                     frames=[duration or 100] * frames)
-    if not layers[0].drawings:
+    if not rgba[3::4].strip(b"\0"):
         warnings.append("the image is fully transparent")
     notes["colors"] = sorted(notes["colors"])
-    return normalize(sprite), warnings, notes if notes["remapped"] or notes["semi"] else None
+    return normalize(sprite), warnings, notes if notes["remapped"] else None
 
 
 def _picture(path, frames):
+    """(width, height, rgba, {text key: value}) of a strip's PNG."""
     with open(path, "rb") as f:
-        return images.decode_png(f.read(), os.path.basename(path), MAX_SIZE * min(frames, MAX_FRAMES))
+        data = f.read()
+    return (*images.decode_png(data, os.path.basename(path), MAX_SIZE * min(frames, MAX_FRAMES)), png.read_text(data))
 
 
 def first_frame(path):
     """(width, height, rgba) of a strip's first frame, for a preview."""
     frames = parse_name(os.path.basename(path))[1]
-    width, height, rgba = _picture(path, frames)
+    width, height, rgba, _ = _picture(path, frames)
     w = max(1, width // frames)
     return w, height, cut(rgba, width, 0, 0, w, height)
 
 
 # ---------------------------------------------------------------- a sprite as strips
 
-def _merge(base, top):
-    """top over base, as the canvas shows them: a half-transparent pixel lets what is under it
-    through (tqsprite.over replaces it)."""
-    out = over(base, top)
-    alpha = top[3::4]
-    if not alpha.translate(None, b"\x00\xff") or not base.strip(b"\0"):
-        return out
-    out = bytearray(out)
-    for i, sa in enumerate(alpha):
-        o, da = i * 4, base[i * 4 + 3]
-        if 0 < sa < 255 and da:
-            t = da * (255 - sa) / 255
-            for c in range(o, o + 3):
-                out[c] = int((top[c] * sa + base[c] * t) / (sa + t) + 0.5)
-            out[o + 3] = int(sa + t + 0.5)
-    return bytes(out)
-
-
 def _strip(sprite, layer_ids, lut=None):
     """Every frame of those layers side by side, or None when nothing is drawn on them."""
     w, h, n = sprite.width, sprite.height, len(sprite.frames)
     sheet, cache = bytearray(w * n * h * 4), {}
     for f in range(n):
-        image = bytes(w * h * 4)
-        for i in layer_ids:
-            image = _merge(image, layer_frame_image(sprite, i, f, cache))
-        blit(sheet, w * n, f * w, 0, recolor(image, lut), w, h)
+        blit(sheet, w * n, f * w, 0, frame_image(sprite, f, layer_ids, cache, lut), w, h)
     return bytes(sheet) if sheet[3::4].strip(b"\0") else None
 
 
@@ -175,6 +158,14 @@ def _pictures(sprite, name, lut=None):
     if glow:
         out[file_name(name, n, glow=True)] = glow
     return out
+
+
+def _specials(sprite):
+    """The special values of the picture, as the pixels of the strip."""
+    n = len(sprite.frames)
+    layers = sorted(sprite.exported_layers() + sprite.glow_layers())
+    return specials.placed([specials.of_layers(sprite, layers, f) for f in range(n)],
+                           [(f * sprite.width, 0) for f in range(n)])
 
 
 def _editions(sprite, name):
@@ -228,6 +219,8 @@ def export(sprite, source_path, project_root, previous_dir=None, replace=False, 
         targets.update(pictures)
         before += [f for f in of_name(folder, edition) if f not in pictures]
     bare = _bare(targets.get(file_name(name, n, glow=True)), targets[file_name(name, n)])
+    values = _specials(sprite)
+    values_of = lambda file: () if parse_name(file)[2] else values  # noqa: E731  (a glow has none)
     if bare:
         warnings.append(f"{bare} pixel{'s' if bare > 1 else ''} of the glow {'have' if bare > 1 else 'has'} nothing "
                         "drawn under it: only what is drawn can shine, so draw there on a normal layer too")
@@ -245,7 +238,7 @@ def export(sprite, source_path, project_root, previous_dir=None, replace=False, 
             taken.setdefault(src, []).append(file)
         elif not by_this or edited:
             why = "changed since this sprite wrote it" if by_this else "not made by this sprite"
-            foreign.append((path, file, why, rgba is not None and _shows(path, w * n, h, rgba)))
+            foreign.append((path, file, why, rgba is not None and _shows(path, w * n, h, rgba, values_of(file))))
     if taken:
         raise ExportError(" ".join(
             f"{', '.join(files)} belong{'s' if len(files) == 1 else ''} to another sprite, {src[6:]}. Give one of the "
@@ -261,7 +254,8 @@ def export(sprite, source_path, project_root, previous_dir=None, replace=False, 
     left = set() if replace else {file for _, file, _, _ in foreign}  # they show the same: nothing to write
     for file, rgba in targets.items():
         path = os.path.join(folder, file)
-        data = png.encode_rgba(w * n, h, rgba, {"Software": godot.GENERATOR, "Source": source_res}, "Hash")
+        text = {"Software": godot.GENERATOR, "Source": source_res, **specials.png_text(values_of(file))}
+        data = png.encode_rgba(w * n, h, rgba, text, "Hash")
         if file not in left and godot._read(path) != data:
             atomic_write(path, data)
     for file in before:  # last: the game always finds one
@@ -286,12 +280,14 @@ def _bare(glow, picture):
     return sum(1 for g, p in zip(glow[3::4], picture[3::4]) if g and not p) if glow else 0
 
 
-def _shows(path, width, height, rgba):
-    """Whether the PNG at path is that picture, whatever its invisible pixels hold."""
+def _shows(path, width, height, rgba, values=()):
+    """Whether the PNG at path is that picture with those special values, whatever its invisible
+    pixels hold."""
     try:
         with open(path, "rb") as f:
             data = f.read()
-        return png.read_header(data) == (width, height) and clean(png.decode(data)[2]) == clean(rgba)
+        return (png.read_header(data) == (width, height) and clean(png.decode(data)[2]) == clean(rgba)
+                and specials.from_png_text(png.read_text(data), width, height) == (tuple(values), []))
     except (OSError, ValueError, IndexError, struct.error):
         return False
 
@@ -303,9 +299,10 @@ def shows_sprite(sprite, source_path, project_root):
         folder, _, name = _plan(sprite, source_path, root)
     except ExportError:
         return False
-    want = _pictures(sprite, name)
+    want, values = _pictures(sprite, name), _specials(sprite)
     return of_name(folder, name) == sorted(want) and all(
-        _shows(os.path.join(folder, f), sprite.width * len(sprite.frames), sprite.height, rgba)
+        _shows(os.path.join(folder, f), sprite.width * len(sprite.frames), sprite.height, rgba,
+               () if parse_name(f)[2] else values)
         for f, rgba in want.items())
 
 

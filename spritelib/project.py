@@ -33,6 +33,11 @@ rooms and moods.
                     fast the game plays them, for the preview: `fps` (10), `speeds` {name: fps},
                     and speeds_in [{file, name, fps}], JSON files of the game in which any object with
                     both keys tells the speed (fps) of a strip (name)
+    specials        the special values that a pixel of a sprite can have (specials.py), as the editor
+                    offers them ([]): [{key, name, value, color, note}], where only the key is needed,
+                    the word the game reads. value: null (the key says it all), "text", "number" or a
+                    list of texts to choose from. The editor's Special values… writes this key, and
+                    nothing else in the file (put_special, delete_special)
     godot           whether the project has any use for Godot's files (true). false: the editor does
                     not speak of Godot and offers only strips, which are then on
 
@@ -48,7 +53,8 @@ import os
 import re
 import threading
 
-from .tqsprite import DEFAULT_PALETTE, EXPORT_MODES, MAX_SIZE, SKIP_DIRS, path_problem
+from . import specials
+from .tqsprite import COLOR_RE, DEFAULT_PALETTE, EXPORT_MODES, MAX_SIZE, SKIP_DIRS, atomic_write, path_problem
 
 CONFIG = "tumeric-sprite.json"
 MARKERS = (CONFIG, "project.godot")  # a folder that holds one of these is a project
@@ -61,6 +67,8 @@ TOOL_DIR = os.path.dirname(LIB_DIR)
 BUNDLED_PALETTE = os.path.join(LIB_DIR, DEFAULT_PALETTE)
 BUNDLED_RAMPS = {"size": 5, "count": 50}
 MAX_PRESETS = 32
+MAX_SPECIALS = 200
+MAX_CHOICES = 200
 _PROPERTY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_/]*$")  # a Godot property name
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -406,6 +414,52 @@ def _names(r, data, key, convert, expected):
     return out
 
 
+def special_kind(given):
+    """A kind of special value as the page gets it, {key, name, value, color, note} (without a color or
+    note of its own: null), from what the settings or the page say. ValueError when it will not do."""
+    if not isinstance(given, dict):
+        raise ValueError("must be an object")
+    unknown = [k for k in given if k not in SPECIAL_KEYS]
+    if unknown:
+        raise ValueError(f"unknown key '{unknown[0]}'")
+    key, value, color = given.get("key"), given.get("value"), given.get("color")
+    if not isinstance(key, str) or not specials.KEY_RE.match(key):
+        raise ValueError(f"'key' must be {specials.KEY_RULE}")
+    if isinstance(value, list):
+        value = list(dict.fromkeys(v.strip() if isinstance(v, str) else v for v in value))
+        if not 1 <= len(value) <= MAX_CHOICES or not all(_is_text(v) and not specials.value_problem(v) for v in value):
+            raise ValueError(f"'value' must be a list of 1..{MAX_CHOICES} texts")
+    elif value not in (None, "text", "number"):
+        raise ValueError("'value' must be null, \"text\", \"number\" or a list of texts")
+    if color is not None and not (isinstance(color, str) and COLOR_RE.match(color)):
+        raise ValueError("'color' must look like #rrggbb")
+    for k in ("name", "note"):
+        if given.get(k) not in (None, "") and not _is_text(given[k]):
+            raise ValueError(f"'{k}' must be text")
+    return {"key": key, "name": (given.get("name") or key).strip(), "value": value, "color": color,
+            "note": (given.get("note") or "").strip() or None}
+
+
+SPECIAL_KEYS = ("key", "name", "value", "color", "note")
+
+
+def _specials(r, data):
+    given = data.get("specials", [])
+    if not isinstance(given, list) or len(given) > MAX_SPECIALS:
+        r.warn(f"'specials' must be a list of at most {MAX_SPECIALS} kinds of special values; it is ignored")
+        return []
+    out = {}
+    for i, g in enumerate(given):
+        try:
+            kind = special_kind(g)
+            if kind["key"] in out:
+                raise ValueError(f"there are two with the key '{kind['key']}'")
+            out[kind["key"]] = kind
+        except ValueError as e:
+            r.warn(f"specials[{i}]: {e}; it is left out")
+    return list(out.values())
+
+
 def _size(v):
     if isinstance(v, dict) and set(v) == {"w", "h"} and all(_is_int(v[k], 1, MAX_SIZE) for k in v):
         return {"w": v["w"], "h": v["h"]}
@@ -434,7 +488,7 @@ class Settings:
         r.warnings += warnings
         data = data if isinstance(data, dict) else {}
         r.known(data, ("palette", "ramps", "sprites_dir", "export_dir", "skip_dirs", "open_skip_png", "recovery_dir",
-                       "untitled", "default_preset", "presets", "rooms", "moods", "strips", "godot"))
+                       "untitled", "default_preset", "presets", "rooms", "moods", "strips", "specials", "godot"))
         self.root = root
         self.config = config
         self.palette = r.get(data, "palette", DEFAULT_PALETTE,
@@ -466,6 +520,7 @@ class Settings:
             r.warn("'rooms' are Godot scenes; they are off, as 'godot' is false")
             self.rooms = None
         self.moods = _moods(r, data.get("moods"))
+        self.specials = _specials(r, data)
         self.warnings = r.warnings
         self.tool = _tool_dirs(root)
         self.skip = frozenset(SKIP_DIRS) | frozenset(self.tool) | frozenset(self.skip_dirs)
@@ -562,7 +617,7 @@ class Settings:
                 "export_dir": self.export_dir, "skip_dirs": self.skipped(), "untitled": self.untitled,
                 "default_preset": self.default_preset, "presets": self.presets, "rooms": self.rooms,
                 "moods": self.moods, "strips": {"fps": self.strips["fps"], "speeds": speeds} if self.strips else None,
-                "godot_files": self.godot, "warnings": list(self.warnings) + unread}
+                "specials": self.specials, "godot_files": self.godot, "warnings": list(self.warnings) + unread}
 
 
 def _tool_dirs(root):
@@ -615,3 +670,76 @@ def load(root):
         reason = e.strerror if isinstance(e, OSError) and e.strerror else e
         raise ProjectError(f"cannot read the project's settings, {path}: {reason}") from None
     return Settings(root, data, CONFIG)
+
+
+# ---------------------------------------------------------------- the one setting the editor writes
+
+def _with_key(text, key, value):
+    """The JSON object in text with its key set to the JSON text `value`, everything else in it as it
+    was, to the letter: the file is the project's own."""
+    decoder, blank = json.JSONDecoder(), re.compile(r"[ \t\r\n]*")
+    skip = lambda i: blank.match(text, i).end()  # noqa: E731
+    first = i = skip(skip(0) + 1)  # past the {
+    end = None
+    while text[i] != "}":
+        name, i = decoder.raw_decode(text, i)
+        start = skip(skip(i) + 1)  # past the :
+        end = decoder.raw_decode(text, start)[1]
+        if name == key:
+            return text[:start] + value + text[end:]
+        i = skip(end)
+        if text[i] == ",":
+            i = skip(i + 1)
+    line = f'"{key}": {value}'
+    return text[:end] + ",\n  " + line + text[end:] if end else text[:first].rstrip() + "\n  " + line + "\n" + text[first:]
+
+
+def _write_specials(root, change):
+    """Sets the setting `specials` of the project at root to change(its list as the file has it)."""
+    root = os.path.realpath(root)
+    path = os.path.realpath(os.path.join(root, CONFIG))
+    if not path.startswith(root + os.sep):
+        raise ProjectError(f"{CONFIG} is a link out of the project; add the special value there by hand")
+    with pinned(None):
+        load(root)  # a file that cannot be read is never written over
+    bom, text = "", "{\n}\n"
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", newline="") as f:
+            text = f.read()
+        if text.startswith("\ufeff"):
+            bom, text = text[0], text[1:]
+    given = json.loads(text).get("specials", [])
+    kinds = change(given if isinstance(given, list) else [])
+    lines = ",\n".join("    " + json.dumps(k, ensure_ascii=False) for k in kinds)
+    atomic_write(path, bom + _with_key(text, "specials", f"[\n{lines}\n  ]" if kinds else "[]"))
+
+
+def _key_of(kind):
+    return kind.get("key") if isinstance(kind, dict) else None
+
+
+def put_special(root, given, key=None):
+    """Writes a kind of special value into the project's settings file (made when there is none), in the
+    place of the one called `key` (default: its own key), else last. ValueError when it will not do."""
+    kind = special_kind(given)
+    key = key or kind["key"]
+    if kind["name"] == kind["key"]:
+        del kind["name"]
+    kind = {k: v for k, v in kind.items() if v is not None}  # as short as somebody would write it
+
+    def change(kinds):
+        keys = [_key_of(k) for k in kinds]
+        if kind["key"] != key and kind["key"] in keys:
+            raise ValueError(f"there is already a special value with the key '{kind['key']}'")
+        if key in keys:
+            return [kind if k == key else old for k, old in zip(keys, kinds)]
+        if len(kinds) >= MAX_SPECIALS:
+            raise ValueError(f"a project has at most {MAX_SPECIALS} kinds of special values")
+        return kinds + [kind]
+
+    _write_specials(root, change)
+
+
+def delete_special(root, key):
+    """Takes a kind of special value out of the project's settings file. The sprites keep theirs."""
+    _write_specials(root, lambda kinds: [k for k in kinds if _key_of(k) != key])

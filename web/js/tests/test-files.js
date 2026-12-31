@@ -123,8 +123,9 @@ describe('files: dialogs and panels', () => {
     const src = Uint32Array.from([near >>> 0, rgba(5, 5, 5, 100), rgba(1, 2, 3, 200), 0]); // 2x2
     const a = placeImage(src, 2, 2, { W: 3, H: 3, placement: 'topleft', palette: pal });
     assert.equal(a.pixels[0], pal.colors[7]);
-    assert.equal(a.pixels[1], 0, 'alpha < 128 becomes transparent');
-    assert.equal(a.pixels[3] >>> 24, 255);
+    assert.deepEqual([a.pixels[1] >>> 24, a.pixels[3] >>> 24], [100, 200], 'half-transparent pixels stay');
+    const cut = placeImage(src, 2, 2, { W: 3, H: 3, placement: 'topleft', palette: pal, faint: false });
+    assert.deepEqual([cut.pixels[1], cut.pixels[3] >>> 24], [0, 255], 'or become solid or empty');
     assert.ok(!a.clipped);
     const b = placeImage(src, 2, 2, { W: 3, H: 3, placement: 'center', reference: true });
     assert.equal(b.pixels[1], src[1], 'reference keeps semi-transparent pixels');

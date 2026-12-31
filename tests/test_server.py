@@ -240,7 +240,7 @@ class ServerTest(ApiCase):
             "skip_dirs": [".git", ".godot", "addons", "pixel-tool", "storyboard", "build", "export"],
             "untitled": {"w": 32, "h": 32}, "default_preset": "sprite",
             "rooms": dict(ROOMS, overlay=dict(ROOMS["overlay"], pickup=None)),
-            "moods": {"dir": "art/moods", "fade_ms": 800, "hint": None}, "strips": None, "godot_files": True,
+            "moods": {"dir": "art/moods", "fade_ms": 800, "hint": None}, "strips": None, "specials": [], "godot_files": True,
             "warnings": []})
         # The file is read as it is now: its own palette, folders and sizes, and what it gets wrong
         # left at the default.
@@ -476,7 +476,7 @@ class ServerTest(ApiCase):
         self.assertEqual(data["warnings"], [
             "3 pixel(s) in 2 color(s) not in the palette were changed to the nearest palette color "
             f"(#010203 -> {PAL.names[PAL.colors.index(n1)]}, #fa0101 -> {PAL.names[PAL.colors.index(n2)]})",
-            "3 semi-transparent pixel(s) were made fully opaque or transparent (cut-off at alpha 128)"])
+            "3 half-transparent pixel(s) were kept (Edit › Transparency… makes them solid or empty)"])
         doc = data["doc"]
         self.assertEqual((doc["width"], doc["height"], len(doc["frames"]), doc["tags"]), (5, 2, 1, []))
         self.assertEqual([l["name"] for l in doc["layers"]], ["Image"])
@@ -486,7 +486,7 @@ class ServerTest(ApiCase):
         self.assertEqual(warnings, [])
         clear = bytes(4)
         self.assertEqual(tq.frame_image(sprite, 0), px(c1) + px(c2) + px(n1) + px(n1) + clear
-                         + clear + px(n2) + px(c2) + px(c1) + clear)
+                         + px(c1, 100) + px(n2, 200) + px(c2, 250) + px(c1) + clear)
         # Saving writes the .tqsprite next to the PNG and the game files; the PNG stays as it was.
         status, saved = self.request("PUT", "/api/sprite?path=sprites/placeholders/Placeholder%20Tree.tqsprite", doc)
         self.assertEqual(status, 200, saved)
@@ -1196,7 +1196,8 @@ class PlainProjectTest(ApiCase):
             "name": os.path.basename(self.root), "root": os.path.realpath(self.root), "godot": False, "config": None,
             "palette": "tumeric-256.gpl", "ramps": {"size": 5, "count": 50}, "sprites_dir": "sprites",
             "export_dir": "sprites/export", "skip_dirs": [".git", ".godot", "addons"], "untitled": {"w": 32, "h": 32},
-            "default_preset": "sprite", "rooms": None, "moods": None, "strips": None, "godot_files": True, "warnings": []})
+            "default_preset": "sprite", "rooms": None, "moods": None, "strips": None, "specials": [], "godot_files": True,
+            "warnings": []})
         self.assertEqual([(p["id"], p["w"], p["h"], p["export"], p.get("layer")) for p in presets], [
             ("sprite", 32, 32, {"mode": "sprite"}, None), ("character", 64, 64, {"mode": "sprite", "scene": True}, None),
             ("icon", 16, 16, {"mode": "sprite"}, None),

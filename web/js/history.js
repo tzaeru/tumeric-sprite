@@ -4,14 +4,15 @@
 //   Only the changed rect is stored. Tools rarely call these directly; ctx.drawing() does.
 // Structural edits: history.change(label, () => { ...mutate doc... }, {pixels}).
 //   Snapshots frames, tags, export settings, color variants and every layer's props (its
-//   proposal layer flags too) + cel references + which proposal each shown drawing has, before
-//   and after. opts.pixels
+//   proposal layer flags too) + cel references + which proposal and special values each shown
+//   drawing has, before and after. opts.pixels
 //   (array of drawings, or true = every drawing and proposal) also records copies of those
 //   drawings' pixel arrays, for operations that rewrite pixels (canvas size, flip and turn sprite).
 //   Return false from fn to record nothing. Emits 'before-change' first, so floating pixels drop
 //   into their drawing before the structure changes under them. With pixels: true (every drawing
 //   rewritten: canvas size, whole-sprite flips and turns) it also emits 'all-pixels', after the
 //   change and after undoing or redoing it.
+// Special values (specials.js): history.setSpecials(drawing, list, label).
 // Custom reversible ops: history.record(label, {undo(), redo()}, {content}) (e.g. selection
 //   changes; content: false = the entry changes only the selection, never the document).
 // Groups: beginGroup()/endGroup(label) fold everything recorded in between into one entry
@@ -30,6 +31,7 @@ import { copyRect, writeRect } from './pixels.js';
 import { allDrawings, layerDrawings, sideDrawing, findDrawing } from './doc.js';
 import { clamp } from './util.js';
 import { copyVariant } from './variants.js';
+import { equal } from './specials.js';
 
 const HISTORY_CAP = 300;
 let nextId = 1; // shared by all histories, so an id never matches another document's
@@ -53,7 +55,7 @@ function snapshot(doc) {
       l,
       { ...Object.fromEntries(LAYER_PROPS.map((k) => [k, l[k]])), proposal: copyProposal(l.proposal) },
       l.cels.slice(),
-      layerDrawings(l).map((d) => [d, d.proposal]), // which proposal each drawing has
+      layerDrawings(l).map((d) => [d, d.proposal, d.specials]), // what hangs off each drawing
     ]),
   };
 }
@@ -69,17 +71,17 @@ function restore(doc, s) {
   doc.tags = s.tags.map((t) => ({ ...t }));
   doc.exportSettings = { ...s.exportSettings };
   doc.variants = s.variants.map(([v, data]) => Object.assign(v, copyVariant(data)));
-  doc.layers = s.layers.map(([l, props, cels, proposals]) => {
-    for (const [d, p] of proposals) d.proposal = p;
+  doc.layers = s.layers.map(([l, props, cels, drawings]) => {
+    for (const [d, proposal, specials] of drawings) Object.assign(d, { proposal, specials });
     return Object.assign(l, props, { proposal: copyProposal(props.proposal), cels: cels.slice() });
   });
 }
 
 const changesContent = (e) => e.content !== false;
 
-// The drawing whose pixels an entry changed last (undo shows it), or null.
+// The drawing whose pixels or special values an entry changed last (undo shows it), or null.
 function drawingOf(e) {
-  if (e.kind === 'pixels') return e.drawing;
+  if (e.kind === 'pixels' || e.kind === 'specials') return e.drawing;
   if (e.kind === 'group') {
     for (let i = e.entries.length - 1; i >= 0; i--) {
       const d = drawingOf(e.entries[i]);
@@ -196,6 +198,15 @@ export class History {
     if (!rect) return;
     writeRect(p.drawing.pixels, this.doc.width, rect, copyRect(p.snapshot, this.doc.width, this.doc.height, rect));
     this.editor.emit('pixels', { drawing: p.drawing, rect });
+  }
+
+  // Gives a drawing other special values. False when they are what it has.
+  setSpecials(drawing, list, label = 'Special value') {
+    if (equal(drawing.specials, list)) return false;
+    this.push({ kind: 'specials', label, drawing, before: drawing.specials, after: list });
+    drawing.specials = list;
+    this.editor.emit('specials', { drawing });
+    return true;
   }
 
   change(label, fn, opts = {}) {
@@ -368,6 +379,9 @@ export class History {
       const rect = { x: e.x, y: e.y, w: e.w, h: e.h };
       writeRect(e.drawing.pixels, W, rect, dir === 'undo' ? e.before : e.after);
       this.editor.emit('pixels', { drawing: e.drawing, rect });
+    } else if (e.kind === 'specials') {
+      e.drawing.specials = dir === 'undo' ? e.before : e.after;
+      this.editor.emit('specials', { drawing: e.drawing });
     } else if (e.kind === 'structure') {
       this.restoreSnapshot(dir === 'undo' ? e.before : e.after);
     } else if (e.kind === 'custom') {

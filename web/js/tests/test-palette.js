@@ -1,6 +1,6 @@
 import { describe, it, assert } from './runner.js';
 import { Palette } from '../palette.js';
-import { rgba } from '../pixels.js';
+import { rgba, withAlpha } from '../pixels.js';
 import { rampRun } from '../tools/gradient.js';
 import { paletteLayout, rampName, TRANSPARENT } from '../ui/palette-panel.js';
 import { withSwap } from '../variants.js';
@@ -36,8 +36,10 @@ describe('palette', () => {
     assert.equal(pal.nameOf(0), 'Transparent');
     assert.ok(pal.nameOf(rgba(1, 1, 1)).startsWith('Off-palette'));
     assert.equal(pal.nearest(254, 1, 1), c(252));
-    assert.equal(pal.snap(rgba(250, 250, 250, 200)), c(250));
-    assert.equal(pal.snap(rgba(250, 250, 250, 20)), 0, 'mostly transparent snaps to transparent');
+    const faint = withAlpha(c(17), 102);
+    assert.deepEqual([pal.indexOf(faint), pal.nameOf(faint)], [17, `${pal.names[17]} (40%)`], 'the same color, half-transparent');
+    assert.equal(pal.snap(rgba(250, 250, 250, 20)), withAlpha(c(250), 20), 'snapping keeps the opacity');
+    assert.equal(pal.step(withAlpha(c(12), 102), 1), withAlpha(c(13), 102), 'and so does Shade');
   });
   it('step moves within a ramp and stops at its ends; the True colors and transparent have none', () => {
     assert.equal(pal.step(c(12), -1), c(11));

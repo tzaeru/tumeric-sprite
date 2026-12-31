@@ -33,6 +33,11 @@ export function init(ed) {
     ed.view.requestRender();
   });
 
+  on('view.transparency', () => {
+    ed.setTransparency(!ed.transparency);
+    ed.status(ed.transparency ? 'Transparency view: red corners on every pixel that is not solid, the stronger the more it lets through' : 'Transparency view off');
+  });
+
   on('onion.toggle', () => {
     ed.setOnion({ on: !ed.onion.on });
     ed.status(`Onion skin ${ed.onion.on ? 'on' : 'off'}`);

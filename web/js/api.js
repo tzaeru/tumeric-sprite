@@ -71,6 +71,10 @@ export const newPath = (name, dir, exact = false) => request('GET', `/api/new-pa
 // {found, rooms: [{id, title, status, act, godotScene, name, sprites}], error?} from the project's
 // storyboard (rooms.storyboard).
 export const storyboardRooms = () => request('GET', '/api/storyboard-rooms');
+// Writes a kind of special value ({key, name, value, color, note}) into the project's settings file, in
+// the place of the one called `key`, or takes one out. Both: {specials: every kind the project has now}.
+export const putSpecial = (kind, key = null) => request('PUT', `/api/special?${q({ key })}`, kind);
+export const deleteSpecial = (key) => request('DELETE', `/api/special?${q({ key })}`);
 // The project's moods (<moods.dir>/<name>.json). {dir, moods: [{name, version, count}], skipped: [files]}.
 export const listMoods = () => request('GET', '/api/moods');
 // {name, map: {'#rrggbb': '#rrggbb'}, version, keys: [other keys, kept on save], unreadable: [keys]}.

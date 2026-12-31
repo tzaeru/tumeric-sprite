@@ -139,7 +139,7 @@ export function mergeDown(index = ed.layer) {
   }
   const upper = ed.doc.layers[index];
   const lower = ed.doc.layers[index - 1];
-  change('Merge down', () => { F.mergeDown(ed.doc, index); });
+  change('Merge down', () => { F.mergeDown(ed.doc, index, ed.palette); });
   ed.setLayer(index - 1);
   ed.status(`Merged "${upper.name}" into "${lower.name}"`);
 }
@@ -247,7 +247,7 @@ export function setGlow(index, on) {
     : `"${layer.name}" is a plain guide layer again`);
 }
 
-// A guide layer may hold any color; a normal layer only opaque palette colors (what painting,
+// A guide layer may hold any color; a normal layer only palette colors, at any opacity (what painting,
 // pasting and importing into one give, and what the game export expects). So its drawings snap
 // to the palette, as an image imported as a normal layer does: one undo step with the switch.
 // toGame: also put it back into the game export (the Guide toggle; the old "reference" prop

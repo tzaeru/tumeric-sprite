@@ -5,14 +5,17 @@
 // editor.selection is replaced on every change, never mutated (null = nothing selected):
 //   {mask: Uint8Array(W*H) | null, version, bounds: {x, y, w, h} | null, floating: Floating | null}
 //   Floating = {x, y, w, h, pixels: Uint32Array(w*h), mask: Uint8Array(w*h) | null,
-//               drawing, layer, side, keepMask, pasted, turn?}
-//   turn = {x, y, w, h, pixels, mask, angle, method}: set once Rotate by angle has turned the
+//               specials, drawing, layer, side, keepMask, pasted, turn?}
+//   specials: the special values of the lifted pixels (specials.js), counted from the floating
+//   rect's corner; they move, turn and drop with them. A proposal has none.
+//   turn = {x, y, w, h, pixels, mask, specials, angle, method}: set once Rotate by angle has turned the
 //   pixels. It keeps them as they were before (x, y: their top-left corner from the floating
 //   rect's), so another angle turns those and nothing wears out however often the angle changes.
 //   Flips and quarter turns turn them too; any other edit of the floating pixels forgets them.
 // While pixels float, mask is null and view.js draws the floating pixels above the current layer
 // (above its drawing or its proposal: the side they were lifted from).
-// Lifting clears them from the drawing; dropping pastes the opaque ones back and leaves the
+// Lifting clears them from the drawing; dropping puts the ones that are not empty back (each with its
+// own opacity, in the place of what is there: nothing is blended) and leaves the
 // selection around them (keepMask) or nothing (whole-drawing moves and transforms).
 // The floating pixels drop when the current cel stops showing their drawing (layer, side or frame
 // change), before saving, before any paint tool presses, and on Enter. On the proposal side every
@@ -28,7 +31,8 @@
 
 import * as shortcuts from './shortcuts.js';
 import { strokeActive, getTool, guarded, layerProblem } from './tools/index.js';
-import { bbox, clipRect, copyRect, pasteRect, writeRect, flipH, flipV, rotate90, line } from './pixels.js';
+import { bbox, clipRect, copyRect, pasteRect, writeRect, flipH, flipV, rotate90, line, unionRect } from './pixels.js';
+import * as specials from './specials.js';
 import { rotatePixels, normalizeAngle, DEFAULT_METHOD } from './rotate.js';
 import { diffRect } from './history.js';
 import { sideDrawing } from './doc.js';
@@ -138,19 +142,20 @@ function cropMasked(pixels, w, h, mask, r) {
 function turnAfter(fl, op) {
   const t = fl.turn;
   if (!t) return null;
+  const values = specials.transformed(t.specials ?? specials.NONE, t.w, t.h, op === 'rotate' ? 'rotate-cw' : op);
   if (op === 'flip-h' || op === 'flip-v') {
     const f = op === 'flip-h' ? flipH : flipV;
     return {
       ...t,
       x: op === 'flip-h' ? fl.w - t.x - t.w : t.x,
       y: op === 'flip-v' ? fl.h - t.y - t.h : t.y,
-      pixels: f(t.pixels, t.w, t.h), mask: t.mask ? f(t.mask, t.w, t.h) : null,
+      pixels: f(t.pixels, t.w, t.h), mask: t.mask ? f(t.mask, t.w, t.h) : null, specials: values,
       angle: normalizeAngle(-t.angle),
     };
   }
   return {
     ...t, x: fl.h - t.y - t.h, y: t.x, w: t.h, h: t.w,
-    pixels: rotate90(t.pixels, t.w, t.h, true).pixels, mask: t.mask ? rotate90(t.mask, t.w, t.h, true).pixels : null,
+    pixels: rotate90(t.pixels, t.w, t.h, true).pixels, mask: t.mask ? rotate90(t.mask, t.w, t.h, true).pixels : null, specials: values,
   };
 }
 
@@ -158,9 +163,10 @@ function turnAfter(fl, op) {
 // 'flip-v' | 'rotate'. Rotating back and forth never drifts.
 export function transformFloating(fl, op) {
   const turn = turnAfter(fl, op);
+  const values = specials.transformed(fl.specials ?? specials.NONE, fl.w, fl.h, op === 'rotate' ? 'rotate-cw' : op);
   if (op === 'flip-h' || op === 'flip-v') {
     const f = op === 'flip-h' ? flipH : flipV;
-    return { ...fl, pixels: f(fl.pixels, fl.w, fl.h), mask: fl.mask ? f(fl.mask, fl.w, fl.h) : null, turn };
+    return { ...fl, pixels: f(fl.pixels, fl.w, fl.h), mask: fl.mask ? f(fl.mask, fl.w, fl.h) : null, specials: values, turn };
   }
   const r = rotate90(fl.pixels, fl.w, fl.h, true);
   return {
@@ -169,6 +175,7 @@ export function transformFloating(fl, op) {
     y: fl.y + Math.trunc((fl.h - fl.w) / 2),
     w: r.w, h: r.h, pixels: r.pixels,
     mask: fl.mask ? rotate90(fl.mask, fl.w, fl.h, true).pixels : null,
+    specials: values,
     turn,
   };
 }
@@ -177,13 +184,14 @@ export function transformFloating(fl, op) {
 // from the pixels as they were before any turning (fl.turn), so 0 gives exactly those back.
 // method: see rotate.js; cache: one object for every angle tried on the same pixels.
 export function turnFloating(fl, angle, method = DEFAULT_METHOD, cache = null) {
-  const t = fl.turn ?? { x: 0, y: 0, w: fl.w, h: fl.h, pixels: fl.pixels, mask: fl.mask };
+  const t = fl.turn ?? { x: 0, y: 0, w: fl.w, h: fl.h, pixels: fl.pixels, mask: fl.mask, specials: fl.specials };
   const a = normalizeAngle(angle);
   const r = rotatePixels(t, a, method, cache);
   return {
     ...fl,
     x: fl.x + t.x + r.x, y: fl.y + t.y + r.y, w: r.w, h: r.h, pixels: r.pixels, mask: r.mask,
-    turn: a === 0 ? null : { x: -r.x, y: -r.y, w: t.w, h: t.h, pixels: t.pixels, mask: t.mask, angle: a, method },
+    specials: specials.turned(t.specials ?? specials.NONE, t.w, t.h, a, r),
+    turn: a === 0 ? null : { x: -r.x, y: -r.y, w: t.w, h: t.h, pixels: t.pixels, mask: t.mask, specials: t.specials, angle: a, method },
   };
 }
 
@@ -200,6 +208,9 @@ function pixelsOutside(fl, w, h) {
   }
   return n;
 }
+
+// The rect around everything a drawing has, its special values included; null when it has nothing.
+const contentRect = (d, w, h) => unionRect(bbox(d.pixels, w, h), specials.bounds(d.specials));
 
 // ---------- state ----------
 let ed = null;
@@ -289,13 +300,21 @@ function applySession(s, dir) {
     writeRect(s.drawing.pixels, ed.doc.width, s.pix.rect, s.pix[dir]);
     ed.emit('pixels', { drawing: s.drawing, rect: s.pix.rect });
   }
+  if (s.values) setSpecials(s.drawing, s.values[dir]);
   restore(dir === 'before' ? s.before : s.after);
+}
+
+// A drawing's special values as part of a session, which is what undo goes by.
+function setSpecials(d, list) {
+  if (d.specials === list) return;
+  d.specials = list;
+  ed.emit('specials', { drawing: d });
 }
 
 function closeSession() {
   if (!session) return;
   session.closed = true;
-  session.base = null;
+  session.base = session.baseValues = null;
   session = null;
 }
 
@@ -304,10 +323,10 @@ const sameState = (a, b) => a === b || (!a?.floating && !b?.floating && sameMask
 
 function beginSession(label, drawing) {
   closeSession();
-  const s = { label, drawing, base: drawing ? drawing.pixels.slice() : null, pix: null, before: ed.selection, after: ed.selection, closed: false };
+  const s = { label, drawing, base: drawing ? drawing.pixels.slice() : null, pix: null, baseValues: drawing?.specials ?? null, values: null, before: ed.selection, after: ed.selection, closed: false };
   s.entry = ed.history.record(label, { undo: () => applySession(s, 'before'), redo: () => applySession(s, 'after') });
   // A session that ends where it started (a drag back to its origin) is dropped from its group.
-  s.entry.isNoop = () => !s.pix && sameState(s.before, s.after);
+  s.entry.isNoop = () => !s.pix && !s.values && sameState(s.before, s.after);
   session = s;
   return s;
 }
@@ -324,6 +343,7 @@ function amend(s, pixels = false) {
     const { w, h } = size();
     const r = diffRect(s.base, s.drawing.pixels, w, h);
     s.pix = r && { rect: r, before: copyRect(s.base, w, h, r), after: copyRect(s.drawing.pixels, w, h, r) };
+    s.values = specials.equal(s.baseValues, s.drawing.specials) ? null : { before: s.baseValues, after: s.drawing.specials };
   }
   ed.history.touch(); // the entry now stands for another state (dirty tracking, recovery)
 }
@@ -347,7 +367,7 @@ function lift(label, { whole = null, copy = false, verb = 'move pixels' } = {}) 
   let r;
   if (mask) r = ed.selection.bounds;
   else {
-    const content = d && bbox(d.pixels, w, h);
+    const content = d && contentRect(d, w, h);
     if (!content) {
       ed.status(d ? `The ${ed.side === 'proposal' ? 'proposal' : 'drawing'} is empty — nothing to change` : `${emptyHere()} — nothing to change`);
       return null;
@@ -356,6 +376,7 @@ function lift(label, { whole = null, copy = false, verb = 'move pixels' } = {}) 
   }
   const fl = cropMasked(d?.pixels, w, h, mask, r);
   const s = beginSession(label, d);
+  const { taken, left } = specials.split(d?.specials ?? specials.NONE, r, fl.mask);
   if (d && !copy) {
     for (let y = 0; y < r.h; y++) {
       for (let x = 0; x < r.w; x++) {
@@ -363,8 +384,9 @@ function lift(label, { whole = null, copy = false, verb = 'move pixels' } = {}) 
       }
     }
     ed.emit('pixels', { drawing: d, rect: r });
+    if (taken.length) setSpecials(d, left);
   }
-  show(makeState(null, { ...fl, drawing: d, layer, side: ed.side, keepMask: !!mask, pasted: false }));
+  show(makeState(null, { ...fl, specials: taken, drawing: d, layer, side: ed.side, keepMask: !!mask, pasted: false }));
   amend(s, true);
   return s;
 }
@@ -378,6 +400,7 @@ export function drop() {
   if (fl.drawing) {
     const r = pasteRect(fl.drawing.pixels, w, h, fl.pixels, fl.w, fl.h, fl.x, fl.y, { mask: fl.mask });
     if (r) ed.emit('pixels', { drawing: fl.drawing, rect: r });
+    setSpecials(fl.drawing, specials.pasted(fl.drawing.specials, fl.specials, fl.x, fl.y, w, h));
   }
   show(makeState(fl.keepMask ? floatingCanvasMask(fl, w, h) : null, null));
   amend(s, true);
@@ -444,7 +467,7 @@ export function beginDrag(p, { copy = false } = {}) {
   if (!canEdit('move pixels')) return null;
   if (whole) {
     const d = ed.currentDrawing();
-    if (!d || !bbox(d.pixels, ed.doc.width, ed.doc.height)) {
+    if (!d || !contentRect(d, ed.doc.width, ed.doc.height)) {
       ed.status(d ? `The ${ed.side === 'proposal' ? 'proposal' : 'drawing'} is empty — nothing to move` : `${emptyHere()} — nothing to move`);
       return null;
     }
@@ -580,7 +603,7 @@ export function turn(angle, method = DEFAULT_METHOD) {
 
 // ---------- clipboard support ----------
 // What Copy takes: floating pixels, the selected pixels of the current drawing, or the drawing's
-// content. {x, y, w, h, pixels, mask, reference} or null.
+// content. {x, y, w, h, pixels, mask, specials, reference} or null.
 export function copySource() {
   const sel = ed.selection;
   const layer = ed.currentLayer();
@@ -588,15 +611,19 @@ export function copySource() {
   const { w, h } = size();
   if (sel?.floating) {
     const fl = sel.floating;
-    return { x: fl.x, y: fl.y, w: fl.w, h: fl.h, pixels: fl.pixels.slice(), mask: fl.mask ? fl.mask.slice() : null, reference: !!fl.layer?.reference };
+    return { x: fl.x, y: fl.y, w: fl.w, h: fl.h, pixels: fl.pixels.slice(), mask: fl.mask ? fl.mask.slice() : null, specials: fl.specials ?? specials.NONE, reference: !!fl.layer?.reference };
   }
   const d = ed.currentDrawing();
-  if (sel?.mask) return { ...cropMasked(d?.pixels, w, h, sel.mask, sel.bounds), reference };
-  const r = d && bbox(d.pixels, w, h);
-  return r ? { ...r, pixels: copyRect(d.pixels, w, h, r), mask: null, reference } : null;
+  const values = (r, mask) => specials.split(d?.specials ?? specials.NONE, r, mask).taken;
+  if (sel?.mask) {
+    const cut = cropMasked(d?.pixels, w, h, sel.mask, sel.bounds);
+    return { ...cut, specials: values(cut, cut.mask), reference };
+  }
+  const r = d && contentRect(d, w, h);
+  return r ? { ...r, pixels: copyRect(d.pixels, w, h, r), mask: null, specials: values(r), reference } : null;
 }
 
-// Delete: floating pixels are discarded; selected pixels are cleared; with nothing selected the
+// Delete: floating pixels are discarded; selected pixels are cleared, their special values too; with nothing selected the
 // whole drawing is cleared only when whole is true (Cut). Returns false when nothing applies.
 export function clearSelected(label = 'Delete', { whole = false } = {}) {
   const sel = ed.selection;
@@ -618,6 +645,7 @@ export function clearSelected(label = 'Delete', { whole = false } = {}) {
     const m = sel?.mask;
     for (let i = 0; i < d.pixels.length; i++) if (!m || m[i]) d.pixels[i] = 0;
     ed.history.endPixels(label);
+    ed.history.setSpecials(d, specials.split(d.specials, { x: 0, y: 0, w, h }, m).left, label);
   });
   ed.emit('pixels', { drawing: d, rect: sel?.bounds ?? { x: 0, y: 0, w, h } });
   return true;
@@ -638,7 +666,7 @@ export function pasteFloating(clip, label = 'Paste') {
     const s = beginSession(label, d);
     setFloating(s, {
       x: clip.x, y: clip.y, w: clip.w, h: clip.h, pixels: clip.pixels, mask: clip.mask ?? null,
-      drawing: d, layer, side, keepMask: true, pasted: true,
+      specials: side === 'proposal' ? specials.NONE : clip.specials ?? specials.NONE, drawing: d, layer, side, keepMask: true, pasted: true,
     });
   });
   const tool = getTool(ed.tool);
@@ -704,6 +732,12 @@ export function pixelsWithFloating(d) {
   const out = d.pixels.slice();
   pasteRect(out, w, h, fl.pixels, fl.w, fl.h, fl.x, fl.y, { mask: fl.mask });
   return out;
+}
+
+// Likewise its special values.
+export function specialsWithFloating(d) {
+  const fl = floating();
+  return fl && fl.drawing === d ? specials.pasted(d.specials, fl.specials, fl.x, fl.y, size().w, size().h) : d.specials;
 }
 
 export function init(editor) {

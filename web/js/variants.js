@@ -5,6 +5,8 @@
 // variant the canvas and the preview show (null: the drawing itself), drawn through variantLut.
 // Drawing always edits the drawing's own pixels.
 
+import { recolored } from './pixels.js';
+
 export const VARIANT_NAME_RE = /^[a-z0-9_-]+$/;
 export const VARIANT_SEP = '@';
 export const MAX_VARIANTS = 64;
@@ -32,7 +34,8 @@ export function withSwap(map, palette, from, to, ramp = false) {
   return out;
 }
 
-// {pixel value: pixel value} for a variant over the palette, or null when it swaps nothing.
+// {solid pixel value: solid pixel value} for a variant over the palette, or null when it swaps
+// nothing. compositeFrame() takes it (doc.js): colors are swapped before anything is blended.
 export function variantLut(palette, variant) {
   if (!palette || !variant) return null;
   const lut = new Map();
@@ -44,16 +47,10 @@ export function variantLut(palette, variant) {
   return lut.size ? lut : null;
 }
 
-// Swaps the colors of lut in the rect r of a w-wide pixel buffer, in place.
+// Swaps the colors of lut in the rect r of a w-wide pixel buffer, in place (pixels keep their alpha).
 export function recolorRect(buf, w, r, lut) {
   for (let y = r.y; y < r.y + r.h; y++) {
-    for (let i = y * w + r.x, e = i + r.w; i < e; i++) {
-      const p = buf[i];
-      if (p) {
-        const q = lut.get(p);
-        if (q !== undefined) buf[i] = q;
-      }
-    }
+    for (let i = y * w + r.x, e = i + r.w; i < e; i++) if (buf[i]) buf[i] = recolored(buf[i], lut);
   }
 }
 

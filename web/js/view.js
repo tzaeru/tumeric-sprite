@@ -8,7 +8,7 @@
 // with smoothing off. Screen order: [reference sprite outside the canvas, dimmed: the canvas
 // underneath], checkerboard, [reference sprite behind], layers below, onion skins (next frames,
 // then previous frames, farthest first), current layer + floating selection + tool preview +
-// layers above, [reference sprite in front], pixel grid (zoom >= 8), [reference outline],
+// layers above, [reference sprite in front], [transparency view], pixel grid (zoom >= 8), [reference outline],
 // canvas border, marching ants, brush outline, mirror axis. Each layer's shown proposal sits
 // right above its drawing (proposal.js viewProposals); the floating selection and the tool
 // preview go above the side being worked on (the drawing, under its proposal, or the proposal).
@@ -19,9 +19,16 @@
 // the view is at "fit" zoom it fits again when its box resizes. Coordinates: art pixels (x, y) <-> device pixels via this.ox/this.oy (device px where
 // art pixel (0, 0) starts) and this.scale (device px per art pixel = round(zoom * dpr)).
 //
-// Tool preview: tools write opaque pixels into view.preview (Uint32Array, canvas-sized), call
+// Transparency view (editor.transparency): red corners on every pixel of the canvas that is not solid,
+// half strength where it hardly lets anything through and full strength where it is empty. What counts
+// is what the game gets: the layers that are not guides, together. A half-transparent pixel with
+// something solid under it counts too (alphas()).
+//
+// Tool preview: tools write the pixels they would paint into view.preview (Uint32Array, canvas-sized), call
 // view.updatePreview(rect) (ctx.redraw does) and view.clearPreview() when done. The preview is
-// shown right above the current layer.
+// shown right above the current layer; half-transparent pixels in it, or floating, take the place of
+// the layer's own as they will when they are painted or dropped (replacing()). VEIL (pixels.js) shows
+// where a tool would erase.
 //
 // Selection interface (editor.selection, owned by selection.js; every field optional):
 //   mask: Uint8Array(width * height) | null   1 = selected, canvas-sized
@@ -44,9 +51,9 @@
 // painting costs the same with it. Fit may show all of it (overlay.fit). Changing it only
 // redraws; nothing is recomposited.
 
-import { compositeFrame, blendRect, blendBuffer, celShows } from './doc.js';
-import { unionRect, clipRect, intersectRect, maskOutline } from './pixels.js';
-import { recolorRect, shownLut } from './variants.js';
+import { compositeFrame, blendRect, blendBuffer, celShows, over } from './doc.js';
+import { unionRect, clipRect, intersectRect, maskOutline, pasteRect, hasHalf, VEIL } from './pixels.js';
+import { shownLut } from './variants.js';
 import { applyMood, shownMood } from './moods.js';
 import { makeBuffer, checkerPattern } from './canvas.js';
 import { clamp, WheelSteps } from './util.js';
@@ -63,6 +70,7 @@ const ONION_AFTER_TINT = [64, 170, 210];
 const GRID_COLOR = 'rgba(12, 12, 16, 0.16)';
 const BORDER_COLOR = '#151517';
 const MIRROR_COLOR = 'rgba(108, 160, 220, 0.9)';
+const CORNER_COLOR = [255, 32, 48]; // the transparency view's corners
 const OVERLAY_OUTSIDE_ALPHA = 0.5; // the overlay outside the canvas, over the canvas-area grey
 const OVERLAY_OUTLINE = 'rgba(224, 164, 88, 0.95)'; // its bounds while it can be grabbed
 
@@ -101,6 +109,7 @@ export class View {
     this.overlay = null; // see setOverlay
     this.standIn = null; // see setStandIn
     this.decor = null; // see setDecor
+    this.marks = null; // a function (ctx, view) that draws the special values' marks each render (ui/specials.js)
     this.toolCursor = ''; // setCursor: the tool's cursor
     this.cursorOverride = null; // setCursorOverride: wins over the tool's cursor
     this.antsPhase = 0;
@@ -136,6 +145,7 @@ export class View {
     editor.on('variant', () => this.invalidate());
     editor.on('mood', () => this.invalidate());
     editor.on('playing', () => this.invalidate());
+    editor.on('transparency', () => this.invalidate());
   }
 
   // ---------- buffers ----------
@@ -147,6 +157,8 @@ export class View {
     this.below = makeBuffer(doc.width, doc.height); // layers under the current one
     this.comp = makeBuffer(doc.width, doc.height); // current layer (+ floating, preview) and above
     this.scratch = null;
+    this.patched = null; // replacing()
+    this.corners = null; // alphas(): the transparency view's strengths, 1:1
     this.onion.clear();
     this.preview = new Uint32Array(doc.width * doc.height);
     this.previewRect = null;
@@ -222,23 +234,95 @@ export class View {
     if (!this.comp || !this.editor.doc.contains(x, y)) return 0;
     if (!this.scratch) this.scratch = new Uint32Array(this.width * this.height);
     const r = { x, y, w: 1, h: 1 };
-    compositeFrame(this.editor.doc, this.editor.frame, { out: this.scratch, rect: r, proposals: viewProposals(this.editor), after: this.insertAbove(r) });
+    compositeFrame(this.editor.doc, this.editor.frame, { out: this.scratch, rect: r, proposals: viewProposals(this.editor), ...this.replacing(r) });
     return this.scratch[y * this.width + x];
   }
 
-  // compositeFrame hook that puts the floating selection and the tool preview above the side of
-  // the current layer being worked on: its drawing (under its proposal) or its proposal.
-  insertAbove(r) {
+  // compositeFrame hooks {after, pixels} (and result(layer index, side, its pixels), for alphas()) that put the floating selection and the tool preview above
+  // the side of the current layer being worked on: its drawing (under its proposal) or its proposal.
+  // Solid pixels are drawn over it. Dropping or painting a half-transparent one replaces what is
+  // there, so with any of those the side is blended from a copy that has them in place.
+  replacing(r, lut = null) {
     const ed = this.editor;
     const W = this.width;
     const fl = ed.selection?.floating;
     const pr = intersectRect(r, this.previewRect);
     const at = fl?.side ?? ed.side ?? 'drawing';
-    return (i, out, rect, side = 'proposal') => {
-      if (i !== ed.layer || side !== at) return;
-      if (fl) blendBuffer(out, W, r, fl.pixels, fl.x, fl.y, fl.w, fl.h, fl.mask ?? null);
-      if (pr) blendRect(out, this.preview, W, pr);
+    const here = (i, side) => i === ed.layer && side === at;
+    let done = false;
+    const after = (i, out, rect, side = 'proposal') => {
+      if (!here(i, side) || done) return;
+      if (fl) blendBuffer(out, W, r, fl.pixels, fl.x, fl.y, fl.w, fl.h, fl.mask ?? null, lut);
+      if (pr) blendRect(out, this.preview, W, pr, 255, lut);
     };
+    // The side's own pixels (null: it has none) with the floating and previewed ones in their place.
+    const patch = (own) => {
+      const out = this.patched ??= new Uint32Array(W * this.height);
+      for (let y = r.y; y < r.y + r.h; y++) {
+        const k = y * W + r.x;
+        if (own) out.set(own.subarray(k, k + r.w), k);
+        else out.fill(0, k, k + r.w);
+      }
+      if (fl) pasteRect(out, W, this.height, fl.pixels, fl.w, fl.h, fl.x, fl.y, { mask: fl.mask });
+      for (let y = pr?.y; y < pr?.y + pr?.h; y++) {
+        for (let k = y * W + pr.x, e = k + pr.w; k < e; k++) {
+          const p = this.preview[k];
+          if (p) out[k] = p === VEIL ? over(p, out[k], p >>> 24) : p;
+        }
+      }
+      return out;
+    };
+    const result = (i, side, own) => (here(i, side) && (fl || pr) ? patch(own) : own);
+    if (!(fl && this.floatsHalf(fl)) && !(pr && hasHalf(this.preview, W, pr))) return { after, result };
+    const pixels = (i, side, own) => {
+      if (here(i, side)) done = true;
+      return result(i, side, own);
+    };
+    return { after, pixels, result };
+  }
+
+  // Whether floating pixels hold half-transparent ones (looked up once for each set of them).
+  floatsHalf(fl) {
+    if (this.floatHalf?.pixels !== fl.pixels) this.floatHalf = { pixels: fl.pixels, half: hasHalf(fl.pixels) };
+    return this.floatHalf.half;
+  }
+
+  // How opaque each pixel of rect r is (0..255), for the transparency view: see the top of this file.
+  // Writes the corners' strength into this.corners.
+  alphas(r, { result }) {
+    const { doc, frame } = this.editor;
+    const W = this.width;
+    const shown = viewProposals(this.editor);
+    const all = new Float32Array(r.w * r.h); // the opacity of the layers together
+    const half = new Uint8Array(r.w * r.h).fill(255); // the faintest pixel over the topmost solid one
+    const add = (src) => {
+      for (let y = 0, k = 0; y < r.h; y++) {
+        for (let i = (r.y + y) * W + r.x, e = i + r.w; i < e; i++, k++) {
+          const a = src[i] >>> 24;
+          if (a === 255) { all[k] = 255; half[k] = 255; } else if (a) {
+            all[k] = a + all[k] * (255 - a) / 255;
+            half[k] = Math.min(half[k], a);
+          }
+        }
+      }
+    };
+    doc.layers.forEach((l, i) => {
+      if (!l.visible || l.reference) return;
+      const d = l.cels[frame];
+      const drawing = result(i, 'drawing', d?.pixels ?? null);
+      if (drawing) add(drawing);
+      const proposal = shown(l, i) ? result(i, 'proposal', d?.proposal?.pixels ?? null) : null;
+      if (proposal) add(proposal);
+    });
+    const c = this.corners ??= makeBuffer(W, this.height);
+    const [red, green, blue] = CORNER_COLOR;
+    for (let y = 0, k = 0; y < r.h; y++) {
+      for (let i = (r.y + y) * W + r.x, e = i + r.w; i < e; i++, k++) {
+        const a = Math.min(Math.round(all[k]), all[k] < 254.5 ? 254 : half[k]);
+        c.data[i] = a === 255 ? 0 : ((Math.round(127.5 + (255 - a) / 2) << 24) | (blue << 16) | (green << 8) | red) >>> 0;
+      }
+    }
+    c.ctx.putImageData(c.image, 0, 0, r.x, r.y, r.w, r.h);
   }
 
   // The stand-in {pixels (Uint32Array w*h), x, y, w, h} (canvas pixels, may stick out) or null.
@@ -290,17 +374,14 @@ export class View {
     const proposals = viewProposals(ed);
     // Two stacks so previous-frame onion skins can sit right under the current layer.
     const st = this.standInHooks(r);
-    const above = this.insertAbove(r);
-    compositeFrame(doc, ed.frame, { out: this.below.data, rect: r, filter: (l, i) => i < ed.layer && l.visible, proposals, ...st.below });
+    const lut = shownLut(ed); // a color variant shown: its colors in the place of the drawing's
+    const above = this.replacing(r, lut);
+    compositeFrame(doc, ed.frame, { out: this.below.data, rect: r, filter: (l, i) => i < ed.layer && l.visible, proposals, lut, ...st.below });
     compositeFrame(doc, ed.frame, {
-      out: this.comp.data, rect: r, filter: (l, i) => i >= ed.layer && l.visible, proposals,
-      after: (i, out, rect, side) => { above(i, out, rect, side); st.after?.(i, out, rect, side); },
+      out: this.comp.data, rect: r, filter: (l, i) => i >= ed.layer && l.visible, proposals, lut, pixels: above.pixels,
+      after: (i, out, rect, side) => { above.after(i, out, rect, side); st.after?.(i, out, rect, side); },
     });
-    const lut = shownLut(ed); // a color variant shown: its colors, drawn over the drawing's
-    if (lut) {
-      recolorRect(this.below.data, W, r, lut);
-      recolorRect(this.comp.data, W, r, lut);
-    }
+    if (ed.transparency) this.alphas(r, above);
     const mood = shownMood(ed); // a mood shown: the game's colors for it, kept where the room is lit
     if (mood) {
       applyMood(this.below.data, W, r, mood.lut, mood.light, mood.progress);
@@ -551,6 +632,7 @@ export class View {
       if (ov && !ov.behind) this.blitOverlay(ctx, ov, win, ov.opacity);
       ctx.globalAlpha = 1;
 
+      if (ed.transparency && this.corners) this.drawCorners(vis);
       if (ed.grid.pixel && this.zoom >= 8) this.drawPixelGrid(vis);
     }
     if (ov?.outline) this.drawOverlayOutline(ov); // under the border: the canvas edge stays clear
@@ -560,6 +642,7 @@ export class View {
       ctx.restore();
     }
     this.drawBorder();
+    this.marks?.(ctx, this);
     this.drawAnts();
     this.drawBrush();
     this.drawMirror();
@@ -601,6 +684,23 @@ export class View {
     const d = 4 * this.devicePx(1);
     this.strokeSegments(segs, ov.x, ov.y, 'rgba(0, 0, 0, 0.6)');
     this.strokeSegments(segs, ov.x, ov.y, OVERLAY_OUTLINE, [d, d]);
+  }
+
+  // The transparency view: the strengths of alphas(), each pixel cut down to its four corners.
+  drawCorners({ sx0, sy0, sx1, sy1, dx, dy, dw, dh }) {
+    const s = this.scale;
+    const t = this.cornerCanvas ??= document.createElement('canvas');
+    if (t.width < dw) t.width = dw;
+    if (t.height < dh) t.height = dh;
+    const ctx = t.getContext('2d');
+    ctx.globalCompositeOperation = 'copy';
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.corners.canvas, sx0, sy0, sx1 - sx0, sy1 - sy0, 0, 0, dw, dh);
+    if (this.cornerTile?.size !== s) this.cornerTile = { size: s, pattern: ctx.createPattern(cornerTile(s), 'repeat') };
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.fillStyle = this.cornerTile.pattern;
+    ctx.fillRect(0, 0, dw, dh);
+    this.ctx.drawImage(t, 0, 0, dw, dh, dx, dy, dw, dh);
   }
 
   // A 1 px line between art pixels across the visible area (vis, see render), skipping the border.
@@ -696,6 +796,24 @@ export class View {
     const bottom = Math.min(this.canvas.height, this.oy + this.height * this.scale);
     for (let y = top; y < bottom; y += dash * 2) ctx.fillRect(x - (lw >> 1), y, lw, Math.min(dash, bottom - y));
   }
+}
+
+// One art pixel at scale s with its corners set: an L in each, a dot while there is no room for more.
+function cornerTile(s) {
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const ctx = c.getContext('2d');
+  const arm = Math.max(1, Math.round(s * 0.28));
+  const thick = Math.max(1, Math.round(s / 14));
+  const gap = s >= 10 ? Math.max(1, Math.round(s / 16)) : 0; // so that neighbours' corners stay apart
+  if (s < 4) ctx.fillRect(0, 0, 1, 1); // too small for corners: a red dot in each pixel
+  else {
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      ctx.fillRect(x ? s - gap - arm : gap, y ? s - gap - thick : gap, arm, thick);
+      ctx.fillRect(x ? s - gap - thick : gap, y ? s - gap - arm : gap, thick, arm);
+    }
+  }
+  return c;
 }
 
 const rectOutline = (w, h) => [[0, 0, w, 0], [0, h, w, h], [0, 0, 0, h], [w, 0, w, h]];

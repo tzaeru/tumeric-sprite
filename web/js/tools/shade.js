@@ -5,7 +5,7 @@
 // started). A palette without ramps (palette.js) has no Shade tool.
 
 import { registerTool } from './index.js';
-import { linePoints, rgba } from '../pixels.js';
+import { linePoints, VEIL } from '../pixels.js';
 
 // One step from the stroke's original color; null = leave the pixel alone.
 function shadeOnce(palette, original, dir) {
@@ -65,6 +65,6 @@ registerTool({
   hover(ctx, p) {
     ctx.clearPreview();
     if (!p?.shift || !ctx.lastPoint || !ctx.canPaint(true)) return;
-    ctx.previewShiftClick(p, rgba(255, 255, 255, 90));
+    ctx.previewShiftClick(p, VEIL);
   },
 });

@@ -12,7 +12,7 @@
 
 import * as F from '../frames.js';
 import { compositeFrame, celShows } from '../doc.js';
-import { recolorRect, shownLut } from '../variants.js';
+import { shownLut } from '../variants.js';
 import { applyMood, shownMood } from '../moods.js';
 import { previewProposals } from '../proposal.js';
 import { unionRect } from '../pixels.js';
@@ -106,9 +106,8 @@ function frameBuffer(f) {
   if (b.dirty) {
     const r = b.dirty;
     b.dirty = null;
-    compositeFrame(doc, f, { out: b.data, rect: r, filter, proposals: previewProposals(ed) });
     const lut = shownLut(ed); // the color variant the canvas shows
-    if (lut) recolorRect(b.data, doc.width, r, lut);
+    compositeFrame(doc, f, { out: b.data, rect: r, filter, proposals: previewProposals(ed), lut });
     const mood = shownMood(ed, f); // and the mood, lit where the Light layer is
     if (mood) applyMood(b.data, doc.width, r, mood.lut, mood.light, mood.progress);
     if (inGame()) glowUp(b, f, r, lut);
@@ -120,8 +119,7 @@ function frameBuffer(f) {
 // Makes rect of a frame's picture what the game shows, with the glow alone in b.halo.
 function glowUp(b, f, r, lut) {
   const doc = ed.doc;
-  const glow = compositeFrame(doc, f, { rect: r, filter: shines, mode: 'export' });
-  if (lut) recolorRect(glow, doc.width, r, lut);
+  const glow = compositeFrame(doc, f, { rect: r, filter: shines, mode: 'export', lut });
   if (!b.halo && doc.layers.some(shines)) b.halo = makeBuffer(doc.width, doc.height);
   lightUp(b.data, glow, b.halo?.data ?? null, doc.width, r);
   b.halo?.ctx.putImageData(b.halo.image, 0, 0, r.x, r.y, r.w, r.h);

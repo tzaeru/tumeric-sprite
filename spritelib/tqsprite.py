@@ -24,6 +24,13 @@ A sprite that is exported as a strip (export mode "strip", strips.py) may have G
 (Layer.glow, guide layers too): what shines by itself in the game. They are never in the picture;
 the export writes them as a strip of their own.
 
+A pixel is a palette color with any alpha: 0 is empty, 255 solid, and what lies between lets the
+pixels under it through (over() blends as the canvas does). Images without such pixels take the fast
+way everywhere and come out as they always did.
+
+A drawing may hold special values (Drawing.specials, specials.py): what the game should know about a
+pixel. They follow the drawing through linked frames, and the exports write them into the PNGs.
+
 Pixel data is raw RGBA bytes. Whole-canvas operations use bytes slicing and big-int masking instead of
 per-pixel Python loops so that room-sized sprites stay fast.
 """
@@ -38,6 +45,8 @@ import threading
 import unicodedata
 import zlib
 from array import array
+
+from . import specials as special_values
 
 FORMAT = "tqsprite"
 VERSION = 1
@@ -62,6 +71,7 @@ SKIP_DIRS = frozenset({".git", ".godot", "addons"})
 
 # Maps an alpha byte to 0 (transparent) or 255 (anything visible).
 _VISIBLE = bytes([0] + [255] * 255)
+_OPAQUE = 0xFF000000  # the alpha bits of a solid pixel's 32-bit value
 _BIG_ENDIAN = sys.byteorder == "big"
 # Read once at import: os.umask can only be read by setting it, which is not thread-safe later.
 _UMASK = os.umask(0)
@@ -131,16 +141,18 @@ def clean_name(name, what, warnings):
 
 class Drawing:
     """A cropped RGBA image at (x, y). w == 0 or h == 0 means empty. proposal: the Drawing of
-    machine-made pixels proposed for this one (its layer's proposal layer), or None."""
+    machine-made pixels proposed for this one (its layer's proposal layer), or None. specials: its
+    special values, a tuple of (x, y, key, value) in canvas pixels (specials.py)."""
 
-    __slots__ = ("x", "y", "w", "h", "rgba", "proposal")
+    __slots__ = ("x", "y", "w", "h", "rgba", "proposal", "specials")
 
-    def __init__(self, x=0, y=0, w=0, h=0, rgba=b"", proposal=None):
+    def __init__(self, x=0, y=0, w=0, h=0, rgba=b"", proposal=None, specials=()):
         if w == 0 or h == 0:
             x = y = w = h = 0
             rgba = b""
         self.x, self.y, self.w, self.h, self.rgba = x, y, w, h, bytes(rgba)
         self.proposal = proposal
+        self.specials = special_values.ordered(specials) if specials else ()
 
     def is_empty(self):
         return self.w == 0
@@ -294,22 +306,41 @@ def crop(d):
     return Drawing(d.x + left, d.y + top, nw, nh, clean(rgba))
 
 
+def half_transparent(rgba):
+    """How many pixels are neither empty nor solid."""
+    return len(rgba[3::4].translate(None, b"\x00\xff"))
+
+
 def over(base, top):
-    """Paint `top` over `base` (same size, raw RGBA): every visible pixel of top replaces base."""
+    """Paint `top` over `base` (same size, raw RGBA) as the canvas shows them (web/js/doc.js over()):
+    a solid pixel of top replaces the one under it, a half-transparent one lets it through."""
     alpha = top[3::4]
     if not alpha.strip(b"\x00"):
         return base
     if b"\x00" not in alpha:
-        return top
-    m = _visible_mask(alpha)
-    t, b = int.from_bytes(top, "little"), int.from_bytes(base, "little")
-    return ((t & m) | (b & ~m)).to_bytes(len(top), "little")
+        out = top
+    else:
+        m = _visible_mask(alpha)
+        t, b = int.from_bytes(top, "little"), int.from_bytes(base, "little")
+        out = ((t & m) | (b & ~m)).to_bytes(len(top), "little")
+    if not half_transparent(top) or not base.strip(b"\x00"):
+        return out
+    out = bytearray(out)
+    for i, sa in enumerate(alpha):
+        o = i * 4
+        da = base[o + 3]
+        if 0 < sa < 255 and da:
+            t = da * (255 - sa) / 255
+            for c in range(o, o + 3):
+                out[c] = int((top[c] * sa + base[c] * t) / (sa + t) + 0.5)
+            out[o + 3] = int(sa + t + 0.5)
+    return bytes(out)
 
 
-def layer_frame_image(sprite, layer, frame, cache=None, proposal=None):
+def layer_frame_image(sprite, layer, frame, cache=None, proposal=None, lut=None):
     """Full-canvas RGBA of layer index `layer` in one frame, with the drawing's proposal flattened
-    over it when `proposal` is true (default: when the layer's proposal is in the game). `cache`
-    ({}) keeps each image."""
+    over it when `proposal` is true (default: when the layer's proposal is in the game) and the
+    colors of lut swapped (see recolor). `cache` ({}) keeps each image, for one lut."""
     l = sprite.layers[layer]
     d = l.drawing_at(frame)
     if proposal is None:
@@ -322,39 +353,47 @@ def layer_frame_image(sprite, layer, frame, cache=None, proposal=None):
     key = (id(d), p is not None)
     img = cache.get(key) if cache is not None else None
     if img is None:
-        img = d.full(sprite.width, sprite.height)
+        # Colors are swapped before anything is blended: a mix of two is no palette color any more.
+        img = recolor(d.full(sprite.width, sprite.height), lut)
         if p is not None:
-            img = over(img, p.full(sprite.width, sprite.height))
+            img = over(img, recolor(p.full(sprite.width, sprite.height), lut))
         if cache is not None:
             cache[key] = img
     return img
 
 
-def frame_image(sprite, frame, layers=None, cache=None):
+def frame_image(sprite, frame, layers=None, cache=None, lut=None):
     """Full-canvas RGBA composite of the given layer indices (default: the exported layers), each
-    with its proposal flattened over it when that is in the game."""
+    with its proposal flattened over it when that is in the game and the colors of lut swapped."""
     if layers is None:
         layers = sprite.exported_layers()
     out = bytes(sprite.width * sprite.height * 4)
     for i in layers:
         if sprite.layers[i].cels[frame] is not None:
-            out = over(out, layer_frame_image(sprite, i, frame, cache))
+            out = over(out, layer_frame_image(sprite, i, frame, cache, lut=lut))
     return out
 
 
 def recolor(rgba, lut):
-    """Raw RGBA with every pixel whose 32-bit value (see u32) is a key of lut replaced by its value."""
+    """Raw RGBA with the colors of lut ({solid 32-bit pixel value: solid pixel value}, see u32)
+    swapped; a half-transparent pixel keeps its alpha."""
     if not lut:
         return rgba
+    values = u32(rgba)
+    if half_transparent(rgba):
+        lut = dict(lut)
+        for v in set(values):
+            if 0 < v >> 24 < 255 and v | _OPAQUE in lut:
+                lut[v] = lut[v | _OPAQUE] & 0xFFFFFF | v & _OPAQUE
     get = lut.get
-    return u32_bytes(get(v, v) for v in u32(rgba))
+    return u32_bytes(get(v, v) for v in values)
 
 
 def variant_lut(variant, colors):
     """({32-bit pixel value: pixel value} for a variant's map over the palette colors [(r, g, b)],
     [palette indices the map names that the palette does not have])."""
     lut, missing = {}, []
-    value = lambda c: c[0] | c[1] << 8 | c[2] << 16 | 0xFF000000  # noqa: E731
+    value = lambda c: c[0] | c[1] << 8 | c[2] << 16 | _OPAQUE  # noqa: E731
     for a, b in variant["map"].items():
         if a < len(colors) and b < len(colors):
             lut[value(colors[a])] = value(colors[b])
@@ -435,7 +474,7 @@ LAYER_KEYS = ("name", "visible", "locked", "export", "front", "reference", "ligh
               "cels", "drawings")
 PROPOSAL_KEYS = ("visible", "game")
 PIXEL_KEYS = ("x", "y", "w", "h", "rgba")
-DRAWING_KEYS = PIXEL_KEYS + ("proposal",)
+DRAWING_KEYS = PIXEL_KEYS + ("specials", "proposal")  # "specials" only for a drawing that has some
 TAG_KEYS = ("name", "from", "to", "direction", "loop", "color")
 EXPORT_KEYS = ("mode", "name", "dir", "scene", "auto")
 # "variants" is written only when the sprite has some, so other sprites keep their text.
@@ -524,6 +563,11 @@ def from_json(obj):
         for di, do in enumerate(_list(lo, "drawings", where)):
             dwhere = f"{where} drawing {di}"
             d = pixels.drawing(do, dwhere, DRAWING_KEYS)
+            if do.get("specials") is not None:
+                try:
+                    d.specials = special_values.parse(do["specials"], width, height)
+                except ValueError as e:
+                    raise SpriteError(f"{dwhere}: 'specials' {e}") from None
             if do.get("proposal") is not None:
                 d.proposal = pixels.drawing(do["proposal"], f"{dwhere} proposal")
             drawings.append(d)
@@ -647,6 +691,7 @@ def normalize(sprite):
                 d = crop(src)
                 p = crop(src.proposal) if src.proposal is not None and layer.proposal else None
                 d.proposal = None if p is None or p.is_empty() else p
+                d.specials = src.specials
                 drawings.append(d)
             layer.cels[f] = remap[c]
         layer.drawings = drawings
@@ -664,9 +709,11 @@ def _pixels_json(d):
     return {"x": d.x, "y": d.y, "w": d.w, "h": d.h, "rgba": _encode_rgba(d.rgba)}
 
 
-def _drawing_json(d):
+def _drawing_json(d, proposal):
     out = _pixels_json(d)
-    if d.proposal is not None and not d.proposal.is_empty():
+    if d.specials:
+        out["specials"] = special_values.to_json(d.specials)
+    if proposal and d.proposal is not None and not d.proposal.is_empty():
         out["proposal"] = _pixels_json(d.proposal)
     return out
 
@@ -682,7 +729,7 @@ def _layer_json(l):
     if l.proposal:
         out["proposal"] = {"visible": bool(l.proposal.get("visible", True)), "game": l.proposal_in_game()}
     out["cels"] = list(l.cels)
-    out["drawings"] = [_drawing_json(d) if l.proposal else _pixels_json(d) for d in l.drawings]
+    out["drawings"] = [_drawing_json(d, l.proposal) for d in l.drawings]
     return out
 
 
@@ -812,10 +859,11 @@ class FileCache:
 
 # ---------------------------------------------------------------- checks
 
-def check(sprite, palette):
-    """Human-readable problems: off-palette or semi-transparent pixels in exported layers, and in
-    their proposals when those are in the game; of a strip also in its Glow layers."""
-    allowed = {r | g << 8 | b << 16 | 0xFF000000 for r, g, b in palette.colors}
+def check(sprite, palette, kinds=None):
+    """Human-readable problems: colors outside the palette (whatever their alpha) in exported layers,
+    and in their proposals when those are in the game; of a strip also in its Glow layers. With kinds
+    (the project's `specials`), also special values that the project does not have."""
+    allowed = {r | g << 8 | b << 16 for r, g, b in palette.colors}
     problems = []
     strip = sprite.export["mode"] == "strip"
     for l in sprite.layers:
@@ -826,13 +874,12 @@ def check(sprite, palette):
             images += [(f"layer '{l.name}' drawing {di} proposal", d.proposal)
                        for di, d in enumerate(l.drawings) if d.proposal is not None]
         for label, d in images:
-            values = set(u32(d.rgba))
-            semi = {v for v in values if 0 < (v >> 24) < 255}
-            off = {v for v in values if v >> 24 == 255 and v not in allowed}
-            if semi:
-                problems.append(f"{label}: {len(semi)} semi-transparent color(s)")
+            off = {v & 0xFFFFFF for v in set(u32(d.rgba)) if v >> 24} - allowed
             if off:
                 sample = ", ".join("#%02x%02x%02x" % (v & 255, v >> 8 & 255, v >> 16 & 255)
                                    for v in sorted(off)[:4])
                 problems.append(f"{label}: {len(off)} color(s) not in the palette ({sample})")
+        if kinds:
+            problems += [f"layer '{l.name}' drawing {di}: special value at {p}" for di, d in enumerate(l.drawings)
+                         for p in special_values.check(d.specials, kinds)]
     return problems

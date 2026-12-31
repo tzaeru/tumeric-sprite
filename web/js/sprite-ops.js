@@ -6,6 +6,7 @@
 import * as shortcuts from './shortcuts.js';
 import { allDrawings, PROPOSAL_ID } from './doc.js';
 import { flipH, flipV, rotate90 } from './pixels.js';
+import { transformed } from './specials.js';
 import { guarded } from './tools/index.js';
 import * as sel from './selection.js';
 import { plural } from './util.js';
@@ -38,7 +39,10 @@ export function transformBuffer(buf, w, h, op) {
 export function transformSprite(doc, op) {
   const { width: w, height: h } = doc;
   const drawings = allDrawings(doc);
-  for (const d of drawings) d.pixels = transformBuffer(d.pixels, w, h, op).pixels;
+  for (const d of drawings) {
+    d.pixels = transformBuffer(d.pixels, w, h, op).pixels;
+    d.specials = transformed(d.specials, w, h, op);
+  }
   if (turnsQuarter(op)) {
     doc.width = h;
     doc.height = w;

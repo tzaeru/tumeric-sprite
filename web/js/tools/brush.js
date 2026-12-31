@@ -7,7 +7,7 @@
 import { registerTool } from './index.js';
 import { linePoints } from '../pixels.js';
 
-const HINT = 'Shift-click: straight line from the last point · Shift+Alt-click: snapped to 15° steps · Right button: secondary color · Alt: pick color';
+const HINT = 'Shift-click: line from the last point · Shift+Alt-click: the same in 15° steps · Right button: secondary color · Alt: pick color';
 
 function brushTool({ id, label, eraser, tip, options }) {
   const s = { active: false, color: 0, last: null, pts: [], snapped: null };

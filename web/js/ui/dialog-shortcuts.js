@@ -13,7 +13,7 @@ const mouseRows = () => [
   ['Left button', 'Paint with the primary color'],
   ['Right button', 'Paint with the secondary color'],
   ['Alt + click', 'Pick a color (with a paint tool)'],
-  ['Shift + click', `Line from the last point (Pencil, Eraser${hasFeature('ramps') ? ', Shade' : ''})`],
+  ['Shift + click', `Line from the last point (Pencil, Eraser${hasFeature('ramps') ? ', Shade' : ''}, Transparency)`],
   ['Shift + Alt + click', 'The same line, snapped to 15° steps'],
   ['Space + drag', 'Pan (any tool) · middle button drag too'],
   ['Wheel', 'Zoom at the pointer'],

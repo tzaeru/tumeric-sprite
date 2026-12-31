@@ -7,8 +7,14 @@
 // machine-made pixels proposed for it. Hanging off the drawing, a proposal follows it through
 // linked frames, frame copies and deletes and cels turned on or off; copying a drawing copies it.
 // The view blends a proposal right above its own drawing; the game gets it only with inGame.
+//
+// Transparency: a pixel is a palette color with any alpha (0: empty). Painting replaces a pixel, alpha
+// and all, so a drawing holds palette colors only; what lies under it shows when layers are blended.
+// Special values (specials.js) hang off the drawing too, as drawing.specials.
 
 import { newMode, project } from './project.js';
+import { recolored } from './pixels.js';
+import { NONE } from './specials.js';
 
 export const DEFAULT_DURATION = 100;
 export const TAG_DIRECTIONS = ['forward', 'reverse', 'pingpong'];
@@ -19,6 +25,7 @@ export class Drawing {
     this.id = id;
     this.pixels = pixels;
     this.proposal = null; // Drawing of proposed (machine-made) pixels for this one, or null
+    this.specials = NONE; // special values of its pixels: [[x, y, key, value]], replaced, never changed in place
   }
 }
 
@@ -104,9 +111,10 @@ export function newDrawing(doc, layer, pixels = null) {
 
 export const newProposalDrawing = (doc, pixels = null) => new Drawing(PROPOSAL_ID, pixels ?? new Uint32Array(doc.width * doc.height));
 
-// A copy of a drawing, with a copy of its proposal.
+// A copy of a drawing, with a copy of its proposal and its special values.
 export function copyDrawing(doc, layer, drawing) {
   const d = newDrawing(doc, layer, drawing.pixels.slice());
+  d.specials = drawing.specials;
   if (drawing.proposal) d.proposal = newProposalDrawing(doc, drawing.proposal.pixels.slice());
   return d;
 }
@@ -279,12 +287,14 @@ export function over(s, d, sa) {
   return ((Math.round(oa) << 24) | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r)) >>> 0;
 }
 
-// Blends a full-canvas source buffer over dst inside rect r. Opaque pixels replace.
-export function blendRect(dst, src, W, r, opacity = 255) {
+// Blends a full-canvas source buffer over dst inside rect r. Opaque pixels replace. lut: colors to
+// swap first (variants.js variantLut).
+export function blendRect(dst, src, W, r, opacity = 255, lut = null) {
   for (let y = r.y, ye = r.y + r.h; y < ye; y++) {
     for (let i = y * W + r.x, e = i + r.w; i < e; i++) {
-      const p = src[i];
+      let p = src[i];
       if (p === 0) continue;
+      if (lut) p = recolored(p, lut);
       let a = p >>> 24;
       if (opacity !== 255) a = Math.round((a * opacity) / 255);
       if (a === 255) dst[i] = p;
@@ -294,8 +304,8 @@ export function blendRect(dst, src, W, r, opacity = 255) {
 }
 
 // Blends an sw x sh buffer placed at (sx, sy) over a full-canvas dst, limited to rect r.
-// mask (sw*sh) optionally limits which source cells count.
-export function blendBuffer(dst, W, r, src, sx, sy, sw, sh, mask = null) {
+// mask (sw*sh) optionally limits which source cells count; lut as in blendRect.
+export function blendBuffer(dst, W, r, src, sx, sy, sw, sh, mask = null, lut = null) {
   const x0 = Math.max(r.x, sx);
   const y0 = Math.max(r.y, sy);
   const x1 = Math.min(r.x + r.w, sx + sw);
@@ -304,7 +314,8 @@ export function blendBuffer(dst, W, r, src, sx, sy, sw, sh, mask = null) {
     let si = (y - sy) * sw + (x0 - sx);
     for (let i = y * W + x0, e = y * W + x1; i < e; i++, si++) {
       if (mask && !mask[si]) continue;
-      const p = src[si];
+      let p = src[si];
+      if (lut && p) p = recolored(p, lut);
       const a = p >>> 24;
       if (a === 255) dst[i] = p;
       else if (a) dst[i] = over(p, dst[i], a);
@@ -334,8 +345,11 @@ export const PROPOSAL_FILTERS = {
 // 'all') or filter(layer, index), proposals(layer, index) (whose proposals go right above their
 // drawings; default PROPOSAL_FILTERS[mode]), after(index, out, rect, side) called after each
 // layer's drawing (side 'drawing') and again after its proposal (side 'proposal'), whether or not
-// they were blended (the view inserts the floating selection and tool preview there), and
-// before(out, rect) before the first layer (the room overlay's stand-in under every layer).
+// they were blended (the view inserts the floating selection and tool preview there),
+// before(out, rect) before the first layer (the room overlay's stand-in under every layer),
+// pixels(index, side, buffer) -> the buffer to blend for that side of that layer (the view: with
+// half-transparent floating pixels in their place), and lut, the colors of a color variant to swap in
+// every layer (a faded guide layer keeps its own).
 export function compositeFrame(doc, frame, opts = {}) {
   const W = doc.width;
   const H = doc.height;
@@ -350,9 +364,11 @@ export function compositeFrame(doc, frame, opts = {}) {
     const d = layer.cels[frame];
     const shown = !!d && filter(layer, i);
     const opacity = mode === 'view' && layer.reference ? layer.opacity : 255;
-    if (shown) blendRect(out, d.pixels, W, r, opacity);
+    const lut = opacity === 255 ? opts.lut ?? null : null;
+    const buffer = (side, px) => (opts.pixels ? opts.pixels(i, side, px) : px);
+    if (shown) blendRect(out, buffer('drawing', d.pixels), W, r, opacity, lut);
     if (opts.after) opts.after(i, out, r, 'drawing');
-    if (shown && d.proposal && layer.proposal && proposals(layer, i)) blendRect(out, d.proposal.pixels, W, r, opacity);
+    if (shown && d.proposal && layer.proposal && proposals(layer, i)) blendRect(out, buffer('proposal', d.proposal.pixels), W, r, opacity, lut);
     if (opts.after) opts.after(i, out, r, 'proposal');
   });
   return out;

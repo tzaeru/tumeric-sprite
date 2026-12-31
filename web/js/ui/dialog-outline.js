@@ -34,7 +34,7 @@ function diagram(sides) {
 
 function openOutlineDialog(ed) {
   if (!ed.doc) return null;
-  const color = ed.primary;
+  const color = ed.paintColor();
   const plans = Object.fromEntries(OUTLINE_SIDES.map((s) => [s, outlinePlan(ed, { color, sides: s })]));
   if (OUTLINE_SIDES.every((s) => plans[s].problem)) {
     ed.status(plans[4].problem, 'warn');

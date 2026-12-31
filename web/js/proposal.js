@@ -71,8 +71,9 @@ export function ensureSideDrawing(doc, layer, frame, side = 'drawing') {
 // ---------- pixel helpers (no history) ----------
 
 // Blends the proposal of `drawing` over its pixels where mask (canvas-sized, optional) is set; the
-// proposal stays as it is. -> {rect, count}: the proposal pixels that went in (rect null: none).
-export function blendProposal(doc, drawing, mask = null) {
+// proposal stays as it is. A color mixed by a half-transparent pixel becomes the nearest one of
+// palette (null: it stays mixed). -> {rect, count}: the proposal pixels that went in (rect null: none).
+export function blendProposal(doc, drawing, mask = null, palette = null) {
   const src = drawing.proposal?.pixels;
   const dst = drawing.pixels;
   const W = doc.width;
@@ -83,7 +84,8 @@ export function blendProposal(doc, drawing, mask = null) {
     const s = src[i];
     const a = s >>> 24;
     if (!a || (mask && !mask[i])) continue;
-    dst[i] = a === 255 ? s : over(s, dst[i], a);
+    const mixed = a === 255 ? s : over(s, dst[i], a);
+    dst[i] = a === 255 || !palette ? mixed : palette.snap(mixed);
     count++;
     const x = i % W;
     rect = unionRect(rect, { x, y: (i - x) / W, w: 1, h: 1 });
@@ -134,7 +136,7 @@ export function mergeProposal(ed, layerIndex, frame, { mask = null, label = 'Mer
   let res = { count: 0, rect: null };
   ed.history.group(label, () => {
     ed.history.beginPixels(d);
-    res = blendProposal(doc, d, mask);
+    res = blendProposal(doc, d, mask, ed.palette);
     ed.history.endPixels(label);
     ed.history.beginPixels(d.proposal);
     clearPixels(doc, d.proposal, mask);

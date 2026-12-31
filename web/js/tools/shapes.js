@@ -5,7 +5,7 @@
 // shape from its centre; Alt held when pressing is the temporary eyedropper, as with every paint tool.
 
 import { registerTool } from './index.js';
-import { line, stamp, rectangle, ellipse, snapLine, rgba, Bounds } from '../pixels.js';
+import { line, stamp, rectangle, ellipse, snapLine, VEIL, Bounds } from '../pixels.js';
 
 // ---------- geometry (exported for tests) ----------
 function lineEnd(start, p, snap) {
@@ -52,16 +52,13 @@ export function ellipsePixels(box, filled, t, plot) {
 }
 
 // ---------- preview ----------
-// Transparent (erasing) shapes preview as a light veil, since nothing else would show.
-export const ERASE_PREVIEW = rgba(255, 255, 255, 110);
-
 // A plot function that writes what ctx.setPixel would paint into the preview buffer.
 function previewSink(ctx, color) {
   const W = ctx.doc.width;
   const buf = ctx.preview;
   const mask = ctx.mask;
   const mirror = ctx.tool.options.includes('mirror') && ctx.opts.mirror;
-  const c = color || ERASE_PREVIEW;
+  const c = color || VEIL; // erasing: nothing else would show
   const bounds = new Bounds();
   const put = (x, y) => {
     if (!ctx.doc.contains(x, y)) return;

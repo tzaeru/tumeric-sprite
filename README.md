@@ -16,6 +16,7 @@ The only thing special about this editor is that it offers the features and the 
 - Pencil, eraser, shapes, fill, dithered gradient, shade, selections, lasso, wand
 - Rotate a selection by any angle, two ways: smooth, or keeping every pixel
 - Layers
+- Half-transparent pixels, and a view that points them out
 - Animation as an exposure sheet: drawings held and linked across frames
 - Undo for everything, and recovery of unsaved work
 - Save also writes what Godot loads: sheet, SpriteFrames, scene
@@ -27,6 +28,7 @@ The only thing special about this editor is that it offers the features and the 
 - Propose fill: fills a marked area from the rest of the drawing
 - Moods and a room overlay, if your Godot project is set up for them
 - Without Godot: PNG strips and their glow, straight into the game's folder
+- Special values: notes on single pixels that the game reads from the PNG
 - Sprites are text files that diff
 - Export, checks and conversion from the command line (`sprite_tool.py -h`)
 

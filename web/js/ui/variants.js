@@ -18,7 +18,7 @@ import { baseName, exportPlan } from '../docio.js';
 import { guarded } from '../tools/index.js';
 import { ICONS } from '../icons.js';
 import { plural } from '../util.js';
-import { MAX_VARIANTS, VARIANT_SEP, copyVariant, newVariantName, recolorRect, variantLut, variantNameProblem } from '../variants.js';
+import { MAX_VARIANTS, VARIANT_SEP, copyVariant, newVariantName, variantLut, variantNameProblem } from '../variants.js';
 import { colorMapEditor, paintSwatch } from './color-map.js';
 import { openDialog, dialogOpen } from './dialog-base.js';
 import { usedColors } from './palette-panel.js';
@@ -136,9 +136,7 @@ function openVariantsDialog() {
   const renderPreview = () => {
     const W = doc.width;
     const H = doc.height;
-    const px = compositeFrame(doc, ed.frame, { mode: 'export' });
-    const lut = variantLut(pal, current);
-    if (lut) recolorRect(px, W, { x: 0, y: 0, w: W, h: H }, lut);
+    const px = compositeFrame(doc, ed.frame, { mode: 'export', lut: variantLut(pal, current) });
     canvas.width = W;
     canvas.height = H;
     canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), W, H), 0, 0);

@@ -855,6 +855,9 @@ class GodotLoadTest(unittest.TestCase):
     def test_export_loads_in_godot(self):
         hero = hero_sprite()
         hero.variants = [{"name": "gold", "map": {0: 1}}]  # <name>@<variant> files and a node name without @
+        # Special values on two drawings: metadata of the SpriteFrames (step 4 compares it).
+        hero.layers[1].drawings[0].specials = ((0, 0, "sparks", None), (1, 0, "door", 'the "old" \\ mill\nö'))
+        hero.layers[1].drawings[2].specials = ((3, 1, "speed", 0.5), (4, 1, "speed", 1e30), (5, 4, "speed", -3))
         write(os.path.join(self.root, "tumeric-256.gpl"), PALETTE_GPL)
         tq.save(hero, os.path.join(self.root, "sprites", "hero.tqsprite"))
         tq.save(room_sprite(), os.path.join(self.root, "sprites", "room.tqsprite"))
@@ -862,6 +865,9 @@ class GodotLoadTest(unittest.TestCase):
         # 1. Fresh export (no .import files yet: ext_resources have paths only), Godot imports it.
         self.export_all()
         first = self.snapshot()
+        self.assertIn(b'metadata/specials = {\n"back": {\n1: [{\n"key": "speed",\n"value": 0.5,\n"x": 3,\n"y": 1\n}, ',
+                      first["hero.tres"])
+        self.assertNotIn(b"specials", first["woods/woods-sky.tres"])
         self.assertNotIn(' uid="uid://', first["hero.tres"].decode().split("\n")[2])
         self.godot("--import")
         self.assertEqual(self.snapshot(), first, "Godot rewrote exported files on import")

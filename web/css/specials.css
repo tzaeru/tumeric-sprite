@@ -1,0 +1,59 @@
+/* Opacity to paint with (ui/opacity-slider.js), the Transparency dialog and special values
+   (ui/specials.js): the editor of a pixel, the list, the project's kinds. */
+.op-slider { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.op-label { color: var(--muted); font-size: 11px; width: 62px; flex: none; }
+.op-slider input[type=range] { flex: 1; min-width: 0; width: 70px; height: 14px; margin: 0; accent-color: var(--muted); }
+.op-slider.on input[type=range] { accent-color: var(--accent); }
+.op-value { width: 38px; padding: 0; border: 0; background: none; text-align: right; font: 11px var(--mono); color: var(--accent); }
+.op-value:disabled { color: var(--faint); opacity: 1; }
+.tool-options .op-slider { flex: none; margin-right: 8px; }
+.tool-options .op-slider input[type=range] { width: 96px; flex: none; }
+.tool-options .op-label { width: auto; font-size: 12px; }
+.op-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.op-row input[type=range] { flex: 1; min-width: 0; }
+.op-row input.num { width: 64px; }
+
+.sb-special { color: var(--accent); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.sv-button { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 7px; border: 0; border-radius: var(--radius); background: none; color: var(--icon); font: 11px var(--mono); }
+.sv-button:hover, .sv-button.open { background: var(--panel-2); color: var(--text); }
+.sv-button.active { background: var(--accent-soft); color: var(--accent); }
+.sv-button span { display: inline-flex; }
+.sv-button svg { width: 15px; height: 15px; }
+
+.sv-pop { width: 292px; }
+.sv-head { margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-dot { width: 9px; height: 9px; border-radius: 2px; flex: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); }
+.sv-rows:empty, .sv-error:empty { display: none; }
+.sv-rows { display: flex; flex-direction: column; gap: 5px; margin-bottom: 9px; }
+.sv-row { display: flex; align-items: center; gap: 7px; min-height: 26px; }
+.sv-name { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-value { flex: 1; min-width: 0; height: 26px; padding: 2px 7px; }
+.sv-row .link { align-self: center; }
+.sv-row .icon-btn { width: 24px; height: 24px; flex: none; }
+.sv-row .icon-btn svg { width: 13px; height: 13px; }
+.sv-add { display: flex; flex-wrap: wrap; gap: 5px; }
+.sv-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; font-size: 12px; }
+.sv-other { display: flex; gap: 5px; flex: 1 0 100%; }
+.sv-other input { flex: 1; min-width: 0; height: 26px; padding: 2px 7px; }
+.sv-other button { height: 26px; padding: 0 10px; }
+.sv-error { margin-top: 7px; color: var(--danger); font-size: 12px; }
+.sv-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.sv-kinds { display: block; margin-top: 9px; font-size: 12px; }
+.sv-marks { margin-top: 9px; font-size: 12px; }
+.sv-list { max-height: 260px; overflow: auto; margin: 0 -6px; }
+.sv-item { display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 6px; border: 0; background: none; text-align: left; font-size: 12px; }
+.sv-item:hover { background: var(--panel-3); }
+.sv-item .muted { margin-left: auto; flex: none; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-item-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.sk-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: hidden auto; padding: 2px; margin: -2px; }
+.sk-row { display: grid; grid-template-columns: 30px 130px 130px 220px minmax(0, 1fr) 26px; gap: 8px; align-items: center; }
+.sk-row input, .sk-row select { height: 28px; min-width: 0; width: 100%; }
+.sk-row input[type=color] { padding: 2px; }
+.sk-head { color: var(--muted); font-size: 11px; margin-bottom: -6px; }
+.sk-type { display: flex; gap: 5px; min-width: 0; }
+.sk-type select { flex: 0 0 100px; }
+.sk-type select:only-child, .sk-type select:has(+ [hidden]) { flex: 1; }
+.sk-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sk-more button { height: 26px; padding: 0 10px; font-size: 12px; }

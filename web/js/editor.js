@@ -1,7 +1,9 @@
 // The single app state object and its event bus.
 //
 // Events (payloads): doc (Doc) · structure () · pixels ({drawing, rect}) · frame (index) ·
-// layer (index; also when only the side changed) · color () · tool () · selection () · view () ·
+// specials ({drawing}: its special values changed; so they may with structure and doc) ·
+// layer (index; also when only the side changed) · color () (the colors, the opacity or the palette) ·
+// tool () · selection () · view () · transparency () (the transparency view was turned on or off) ·
 // history () · saved (result) · status ({text, kind: 'info'|'warn'|'error'}) ·
 // cursor ({x, y, inside}) · onion () · proposals () (the "show proposals" toggle) · playing () ·
 // ready () (all UI modules initialised and the first doc loaded) · before-save ()
@@ -18,6 +20,7 @@ import { History } from './history.js';
 import { sideDrawing } from './doc.js';
 import { project } from './project.js';
 import { clamp } from './util.js';
+import { withAlpha } from './pixels.js';
 
 const TOOL_DEFAULTS = {
   size: 1, shape: 'square', pixelPerfect: false, filled: false,
@@ -38,6 +41,7 @@ export function createEditor() {
     frameSel: { from: 0, to: 0 },
     primary: 0,
     secondary: 0,
+    paintAlpha: 255, // how opaque the tools paint, with either color (1..255)
     tool: 'pencil',
     // Every tool has its own options (size, mirror, dither...): switching tools never carries a
     // setting over. toolOpts is the current tool's; tools/index.js adds registered defaults.
@@ -50,6 +54,7 @@ export function createEditor() {
     playing: false,
     view: null,
     grid: { pixel: true },
+    transparency: false, // the transparency view: red corners on pixels that are not solid (view.js)
 
     on(evt, fn) {
       if (!listeners.has(evt)) listeners.set(evt, new Set());
@@ -139,6 +144,21 @@ export function createEditor() {
     setColor(which, color) {
       ed[which === 'secondary' ? 'secondary' : 'primary'] = color >>> 0;
       ed.emit('color');
+    },
+    setPaintAlpha(a) {
+      a = clamp(Math.round(a), 1, 255);
+      if (a === ed.paintAlpha) return;
+      ed.paintAlpha = a;
+      ed.emit('color');
+    },
+    // What a tool paints: the primary or secondary color with the opacity set for painting.
+    paintColor(which = 'primary') {
+      return withAlpha(ed[which], ed.paintAlpha);
+    },
+    setTransparency(on) {
+      if (ed.transparency === !!on) return;
+      ed.transparency = !!on;
+      ed.emit('transparency');
     },
     swapColors() {
       [ed.primary, ed.secondary] = [ed.secondary, ed.primary];

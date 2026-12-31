@@ -11,7 +11,7 @@ import struct
 import zlib
 
 from . import tqsprite
-from .images import Snapper
+from .images import Snapper, kept_transparent
 from .tqsprite import Drawing, Layer, Sprite, SpriteError, Tag
 
 EXTENSIONS = (".aseprite", ".ase")
@@ -86,16 +86,16 @@ class _LayerInfo:
         self.raw_seen = {}      # (x, y, w, h, raw pixels, palette version) -> drawing index or None
         self.drawing_seen = {}  # Drawing.key() -> drawing index
         self.notes = {}         # warning text -> frames it applies to
-        # Snapped and remapped pixels, reported once at the end.
+        # Half-transparent and remapped pixels, reported once at the end.
         self.semi = 0
         self.remapped = 0
         self.remapped_colors = {}  # source (r, g, b) -> mapped (r, g, b)
 
 
 class _Importer:
-    """Reads the file chunk by chunk into model layers. Source pixels become model pixels with alpha
-    snapped to 0/255 at 128 and RGB mapped onto the project palette (exact, else nearest) on normal
-    layers; reference layers keep any RGBA."""
+    """Reads the file chunk by chunk into model layers. Source pixels become model pixels with
+    the RGB mapped onto the project palette (exact, else nearest) on normal layers, the alpha kept;
+    reference layers keep any RGBA."""
 
     def __init__(self, data, palette):
         self.data = data
@@ -399,7 +399,8 @@ class _Importer:
             if i == self.transparent_index and not info.background:
                 continue
             r, g, b, a = pal[i]
-            v, semi, remapped = self.map_pixel(r | g << 8 | b << 16 | a << 24, info.reference)
+            v, remapped = self.map_pixel(r | g << 8 | b << 16 | a << 24, info.reference)
+            semi = 0 < a < 255 and not info.reference
             for c in range(4):
                 tables[c][i] = v >> (8 * c) & 255
             if semi or remapped:
@@ -426,9 +427,9 @@ class _Importer:
         return rgba
 
     def map_pixel(self, v, reference):
-        """(new 32-bit value, alpha was snapped, color was remapped) for one 32-bit pixel value."""
+        """(new 32-bit value, color was remapped) for one 32-bit pixel value."""
         if reference:
-            return v if v >> 24 else 0, False, False
+            return v if v >> 24 else 0, False
         return self.snapper.map_pixel(v)
 
     # -- result
@@ -446,8 +447,7 @@ class _Importer:
             for text, frames in info.notes.items():
                 self.warn(f"{label}: {text} ({_frames_text(frames)})")
             if info.semi:
-                self.warn(f"{label}: {info.semi} semi-transparent pixel(s) were made fully opaque or "
-                          f"transparent (cut-off at alpha 128)")
+                self.warn(f"{label}: {kept_transparent(info.semi)}")
             if info.remapped:
                 colors = info.remapped_colors
                 sample = ", ".join(
@@ -535,6 +535,8 @@ def encode(sprite, palette):
     durations = [min(max(int(d), 1), 0xFFFF) for d in sprite.frames]
     if durations != list(sprite.frames):
         warnings.append("frame durations above 65535 ms were shortened to 65535 ms")
+    if any(d.specials for layer in sprite.layers for d in layer.drawings):
+        warnings.append("the special values are not in the copy: Aseprite has nothing like them")
 
     first = [_chunk(CHUNK_COLOR_PROFILE, struct.pack("<HHI8x", 1, 0, 0))]  # sRGB
     pal = bytearray(struct.pack("<III8x", len(palette.colors), 0, len(palette.colors) - 1))

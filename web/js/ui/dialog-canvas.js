@@ -4,7 +4,8 @@
 import * as shortcuts from '../shortcuts.js';
 import { compositeFrame, allDrawings } from '../doc.js';
 import { viewProposals } from '../proposal.js';
-import { bbox, clipRect, copyRect } from '../pixels.js';
+import { bbox, clipRect, copyRect, unionRect } from '../pixels.js';
+import * as specials from '../specials.js';
 import { checkerPattern, pixelCanvas } from '../canvas.js';
 import { arrowIcon } from '../icons.js';
 import { plural } from '../util.js';
@@ -28,11 +29,11 @@ export function anchorOffset(oldW, oldH, newW, newH, anchor = 'c') {
 // The new canvas in old-canvas coordinates, when the old one lands at (dx, dy) in it.
 const newBounds = (newW, newH, dx, dy) => ({ x: -dx, y: -dy, w: newW, h: newH });
 
-// How many drawings (proposals count too) have opaque pixels outside the new bounds.
+// How many drawings (proposals count too) have pixels or special values outside the new bounds.
 export function clippedDrawings(doc, newW, newH, dx, dy) {
   const keep = clipRect(newBounds(newW, newH, dx, dy), doc.width, doc.height);
   return allDrawings(doc).filter((d) => {
-    const b = bbox(d.pixels, doc.width, doc.height);
+    const b = unionRect(bbox(d.pixels, doc.width, doc.height), specials.bounds(d.specials));
     return b && !(keep && b.x >= keep.x && b.y >= keep.y && b.x + b.w <= keep.x + keep.w && b.y + b.h <= keep.y + keep.h);
   }).length;
 }
@@ -40,7 +41,10 @@ export function clippedDrawings(doc, newW, newH, dx, dy) {
 // Mutates doc: new size, every drawing and proposal moved/clipped. Run inside history.change(..., {pixels: true}).
 export function resizeCanvas(doc, newW, newH, anchor = 'c') {
   const { dx, dy } = anchorOffset(doc.width, doc.height, newW, newH, anchor);
-  for (const d of allDrawings(doc)) d.pixels = copyRect(d.pixels, doc.width, doc.height, newBounds(newW, newH, dx, dy));
+  for (const d of allDrawings(doc)) {
+    d.pixels = copyRect(d.pixels, doc.width, doc.height, newBounds(newW, newH, dx, dy));
+    d.specials = specials.split(d.specials, newBounds(newW, newH, dx, dy)).taken;
+  }
   doc.width = newW;
   doc.height = newH;
   return { dx, dy };

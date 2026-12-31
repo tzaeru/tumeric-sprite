@@ -1,14 +1,15 @@
 // Import image as layer: a PNG/JPG/GIF/WebP from a file picker or dropped on the canvas becomes a
-// new layer above the current one, held in every frame. Normal layers snap colors to the palette
-// (alpha < 128 -> transparent); guide layers (reference: true) keep the colors and show at 50%
+// new layer above the current one, held in every frame. Normal layers snap colors to the palette and
+// keep half-transparent pixels unless the user unticks that (an image without any is not asked about); guide layers (reference: true) keep the colors and show at 50%
 // opacity, and never go into the game.
 // Images larger than the canvas are clipped, or the canvas grows to fit. One undo step.
 
 import { addLayer, createLayer, newDrawing, uniqueLayerName } from '../doc.js';
 import { stemOf } from '../docio.js';
-import { copyRect } from '../pixels.js';
+import { copyRect, hasHalf } from '../pixels.js';
 import { decodeImage, pixelCanvas } from '../canvas.js';
 import { ICONS } from '../icons.js';
+import { setAlphas } from '../edit-ops.js';
 import { clamp } from '../util.js';
 import { openDialog, choiceCards } from './dialog-base.js';
 import { resizeCanvas, settleSelection } from './dialog-canvas.js';
@@ -19,24 +20,28 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const isImage = (f) => !!f && (IMAGE_TYPES.includes(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.name ?? ''));
 
 // Places an sw x sh image into a W x H buffer: placement 'topleft' | 'center'. Guide layers
-// (reference) keep the colors; otherwise they snap to the palette. -> {pixels, clipped}
-export function placeImage(src, sw, sh, { W, H, placement = 'topleft', reference = false, palette = null }) {
+// (reference) keep the colors; otherwise they snap to the palette, and without `faint` every pixel
+// becomes solid or empty. -> {pixels, clipped}
+export function placeImage(src, sw, sh, { W, H, placement = 'topleft', reference = false, faint = true, palette = null }) {
   const dx = placement === 'center' ? Math.trunc((W - sw) / 2) : 0;
   const dy = placement === 'center' ? Math.trunc((H - sh) / 2) : 0;
   const pixels = copyRect(src, sw, sh, { x: -dx, y: -dy, w: W, h: H });
-  if (!reference) palette.snapBuffer(pixels);
+  if (!reference) {
+    palette.snapBuffer(pixels);
+    if (!faint) setAlphas(pixels, {});
+  }
   return { pixels, clipped: dx < 0 || dy < 0 || dx + sw > W || dy + sh > H };
 }
 
 // Adds the layer (and grows the canvas first when fit is set). Returns the new layer index.
-function importAsLayer(ed, img, { name, reference, placement, fit }) {
+function importAsLayer(ed, img, { name, reference, placement, faint, fit }) {
   settleSelection(ed);
   const doc = ed.doc;
   const index = Math.min(doc.layers.length, ed.layer + 1);
   const grow = fit && (img.width > doc.width || img.height > doc.height);
   ed.history.change(`Import ${name}`, () => {
     if (grow) resizeCanvas(doc, Math.min(MAX_SIZE, Math.max(doc.width, img.width)), Math.min(MAX_SIZE, Math.max(doc.height, img.height)), 'nw');
-    const placed = placeImage(img.pixels, img.width, img.height, { W: doc.width, H: doc.height, placement, reference, palette: ed.palette });
+    const placed = placeImage(img.pixels, img.width, img.height, { W: doc.width, H: doc.height, placement, reference, faint, palette: ed.palette });
     const layer = createLayer(doc, { name: uniqueLayerName(doc, name), reference, opacity: reference ? 128 : 255 });
     const d = newDrawing(doc, layer, placed.pixels);
     layer.cels = doc.frames.map(() => d);
@@ -63,9 +68,11 @@ export function openImportDialog(ed, file = null) {
   const warn = h('div', { class: 'imp-warn alert warn', hidden: true },
     h('span', { class: 'imp-warn-icon', html: ICONS.warn }),
     h('div', {}, h('div', { class: 'imp-warn-text' }), h('label', { class: 'check' }, fitIn, fitLabel)));
+  const faintIn = h('input', { type: 'checkbox', class: 'imp-faint', checked: true });
+  const faint = h('label', { class: 'check', hidden: true }, faintIn, 'Keep half-transparent pixels (else each becomes solid or empty)');
   const opts = { reference: false, placement: 'topleft' };
   const kind = choiceCards('imp-kind', [
-    { value: false, title: 'Normal layer', text: 'Colors snap to the nearest palette color; pixels under 50% opacity become transparent.' },
+    { value: false, title: 'Normal layer', text: 'Colors snap to the nearest palette color.' },
     { value: true, title: 'Guide layer (faded, never in the game)', text: 'Keeps the colors, shown at 50% opacity — for tracing a sketch or photo.' },
   ], false, (v) => { opts.reference = v; update(); }, 'imp-kinds');
   const place = choiceCards('imp-place', [
@@ -77,6 +84,7 @@ export function openImportDialog(ed, file = null) {
   const update = () => {
     const btn = ctrl?.button('import');
     if (btn) btn.disabled = !img;
+    faint.hidden = opts.reference || !img || !hasHalf(img.pixels);
     if (!img) { warn.hidden = true; preview.hidden = true; meta.textContent = ''; return; }
     const big = img.width > doc.width || img.height > doc.height;
     warn.hidden = !big;
@@ -89,7 +97,7 @@ export function openImportDialog(ed, file = null) {
     // Preview: the layer as it will look on the (possibly grown) canvas.
     const W = big && fitIn.checked ? Math.max(doc.width, img.width) : doc.width;
     const H = big && fitIn.checked ? Math.max(doc.height, img.height) : doc.height;
-    const placed = placeImage(img.pixels, img.width, img.height, { W, H, placement: opts.placement, reference: opts.reference, palette: ed.palette });
+    const placed = placeImage(img.pixels, img.width, img.height, { W, H, placement: opts.placement, reference: opts.reference, faint: faintIn.checked, palette: ed.palette });
     const s = clamp(Math.min(220 / W, 130 / H), 1 / 16, 4);
     preview.width = Math.max(1, Math.round(W * s));
     preview.height = Math.max(1, Math.round(H * s));
@@ -101,6 +109,7 @@ export function openImportDialog(ed, file = null) {
     meta.textContent = `${fileName} · ${img.width} × ${img.height}`;
   };
   fitIn.addEventListener('change', update);
+  faintIn.addEventListener('change', update);
 
   const load = async (f) => {
     ctrl?.setError(null);
@@ -142,6 +151,7 @@ export function openImportDialog(ed, file = null) {
       h('div', { class: 'row2' },
         h('div', { class: 'fld' }, h('span', { class: 'fld-label' }, 'Placement'), place.el),
         h('label', { class: 'fld' }, h('span', { class: 'fld-label' }, 'Layer name'), nameIn)),
+      faint,
       warn,
       h('p', { class: 'fld-hint' }, 'The image becomes one drawing shown in every frame, on a new layer above the current one. Undo removes it.'),
     ],
@@ -153,7 +163,7 @@ export function openImportDialog(ed, file = null) {
         onClick: () => {
           if (!img) return false;
           const name = nameIn.value.trim() || 'Image';
-          importAsLayer(ed, img, { name, reference: opts.reference, placement: opts.placement, fit: fitIn.checked });
+          importAsLayer(ed, img, { name, reference: opts.reference, placement: opts.placement, faint: faintIn.checked, fit: fitIn.checked });
           ed.status(`Imported ${fileName} as ${opts.reference ? 'guide ' : ''}layer “${ed.currentLayer()?.name ?? name}”`);
           return true;
         },

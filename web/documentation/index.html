@@ -26,6 +26,7 @@
           <li><a href="#screen">The screen</a></li>
           <li><a href="#tools">Tools</a></li>
           <li><a href="#palette">Palette</a></li>
+          <li><a href="#transparency">Transparency</a></li>
           <li><a href="#layers">Layers</a></li>
           <li><a href="#proposals">Proposal layers</a></li>
           <li><a href="#propose-fill">Propose fill</a></li>
@@ -36,6 +37,7 @@
           <li><a href="#room-overlay">Room overlay</a></li>
           <li><a href="#variants">Color variants</a></li>
           <li><a href="#moods">Moods and light</a></li>
+          <li><a href="#specials">Special values</a></li>
           <li><a href="#undo">Undo and recovery</a></li>
           <li><a href="#aseprite">Aseprite and PNG files</a></li>
           <li><a href="#godot">Getting it into Godot</a></li>
@@ -118,7 +120,7 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
 <figure class="shot"><a href="img/editor.png"><img src="img/editor.png" alt="The editor with a meadow background open, numbered 1 to 6" width="1440" height="900"></a></figure>
 <ol class="legend">
   <li><b>Top bar</b>: the file name (a dot means unsaved changes), Open, New, Save and its ▾ menu (<i>Save as…</i>, <i>Save .aseprite copy…</i>, <i>Export to Godot now</i>, <i>Game export…</i>), Undo and Redo, the Edit and Sprite menus, <i>Compare with…</i>, <i>Game export…</i>, the save status, and the keyboard button, which lists every shortcut (<kbd>?</kbd>).</li>
-  <li><b>Tools</b> on the left, and above the canvas the <b>tool options</b> bar: the current tool’s options and a hint, with zoom and the pixel grid at the right end. Every button’s tooltip shows its key.</li>
+  <li><b>Tools</b> on the left, and above the canvas the <b>tool options</b> bar: the current tool’s options and a hint, with zoom, the pixel grid and the <a href="#transparency">transparency view</a> at the right end. Every button’s tooltip shows its key.</li>
   <li><b>Canvas.</b> Pan with <kbd>Space</kbd>+drag or the middle button, zoom with the wheel; <kbd>Ctrl</kbd>+wheel steps the color instead (see <a href="#palette">Palette</a>). The status bar below shows the pixel and color under the pointer, the current layer and drawing, and messages.</li>
   <li><b>Palette</b>: the colors, the two you paint with and the colors in use; see <a href="#palette">Palette</a>.</li>
   <li><b>Preview</b>: loops one animation, independent of the canvas: the one you last clicked in the timeline, or one picked in its menu. Scale Fit or 1×–4×, checkerboard, dark or light background; click the picture to pause.</li>
@@ -129,7 +131,7 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
 <section id="tools">
 <h3>Tools</h3>
 <p>Each tool keeps its own options in the bar above the canvas, and the bar’s hint lists its modifier keys. <kbd>[</kbd> and <kbd>]</kbd> change the brush size, <kbd>X</kbd> swaps the two colors, and holding <kbd>Alt</kbd> with a paint tool picks a color.</p>
-<p><b>Straight lines from the last point.</b> With the Pencil, Eraser or Shade, <kbd>Shift</kbd>-click draws a line from where the last stroke ended. <kbd>Shift+Alt</kbd>-click snaps that line to the nearest 15° (0°, 15°, 30° … 345°) instead of picking a color. With the Pencil and Shade, holding the keys previews the line, and the status bar shows its angle.</p>
+<p><b>Straight lines from the last point.</b> With the Pencil, Eraser, Shade or Transparency, <kbd>Shift</kbd>-click draws a line from where the last stroke ended. <kbd>Shift+Alt</kbd>-click snaps that line to the nearest 15° (0°, 15°, 30° … 345°) instead of picking a color. With the Pencil and Shade, holding the keys previews the line, and the status bar shows its angle.</p>
 <table class="ref">
   <thead><tr><th>Tool</th><th>Key</th><th>Notes</th></tr></thead>
   <tbody>
@@ -138,9 +140,11 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
     <tr><td>Line</td><td><kbd>L</kbd></td><td>Size, square or round, Mirror. <kbd>Shift</kbd> snaps to 0°, 45°, 90° and 2:1 slopes.</td></tr>
     <tr><td>Rectangle, Ellipse</td><td><kbd>U</kbd>, <kbd>Shift+U</kbd></td><td>Outlined or Filled, Size, Mirror. <kbd>Shift</kbd>: square or circle; <kbd>Alt</kbd> during the drag: from the centre.</td></tr>
     <tr><td>Fill</td><td><kbd>G</kbd></td><td>Contiguous, or off: that color everywhere in the drawing. <i>Edges from all visible layers</i> stops at what you see but still paints this layer. Dither.</td></tr>
-    <tr><td>Gradient</td><td><kbd>Shift+G</kbd></td><td>Drag from where the primary color starts to where the secondary ends (right button: the other way round); it previews until you let go. It paints the selection, or else the area a Fill click at the start would fill (Contiguous, <i>Edges from all visible layers</i>). Linear, or Radial: the start is the centre and the drag the radius. Dither: <i>Bayer 4×4</i> (smooth), <i>Bayer 2×2</i> (coarser), <i>Checker steps</i> (solid bands with a checkerboard between, as skies are dithered by hand) or <i>None</i> (a hard edge halfway). Every pixel gets one of the colors, never a mix, and the pattern is fixed to the canvas, so gradients side by side line up. <i>Ramp</i> (when the palette has ramps): with both colors in one ramp, it also paints the colors between them. <kbd>Shift</kbd> snaps the drag to 0°, 45°, 90° and 2:1 slopes.</td></tr>
+    <tr><td>Gradient</td><td><kbd>Shift+G</kbd></td><td>Drag from where the primary color starts to where the secondary ends (right button: the other way round); it previews until you let go. It paints the selection, or else the area a Fill click at the start would fill (Contiguous, <i>Edges from all visible layers</i>). Linear, or Radial: the start is the centre and the drag the radius. Dither: <i>Bayer 4×4</i> (smooth), <i>Bayer 2×2</i> (coarser), <i>Checker steps</i> (solid bands with a checkerboard between, as skies are dithered by hand) or <i>None</i> (a hard edge halfway). Every pixel gets one of the colors, never a mix, and the pattern is fixed to the canvas, so gradients side by side line up. <i>Ramp</i> (when the palette has ramps): with both colors in one ramp, it also paints the colors between them. <i>Fade</i>: with one of the two colors transparent, the other fades out in eight steps of <a href="#transparency">opacity</a>, for a soft shadow or a glow. <kbd>Shift</kbd> snaps the drag to 0°, 45°, 90° and 2:1 slopes.</td></tr>
     <tr><td>Shade</td><td><kbd>D</kbd></td><td>Only when the palette has ramps. Left: one step lighter, right: one step darker along each color’s ramp, once per stroke. Size, square or round, Mirror.</td></tr>
-    <tr><td>Eyedropper</td><td><kbd>I</kbd></td><td>Or hold <kbd>Alt</kbd>. <i>Current layer only</i> ignores the other layers.</td></tr>
+    <tr><td>Transparency</td><td><kbd>A</kbd></td><td>Left: gives drawn pixels the opacity set in the bar, keeping their colors. Right: makes them solid again. Empty pixels stay empty. Size, square or round, Mirror, Dither. See <a href="#transparency">Transparency</a>.</td></tr>
+    <tr><td>Eyedropper</td><td><kbd>I</kbd></td><td>Or hold <kbd>Alt</kbd>. Picks the color and, from a half-transparent pixel, its opacity. <i>Current layer only</i> ignores the other layers.</td></tr>
+    <tr><td>Special values</td><td><kbd>S</kbd></td><td>What the game should know about a pixel; see <a href="#specials">Special values</a>.</td></tr>
     <tr><td>Select</td><td><kbd>M</kbd>, <kbd>Q</kbd></td><td>A rectangle, or freehand (the ends join). <kbd>Shift</kbd> adds, <kbd>Alt</kbd> subtracts, <kbd>Shift+Alt</kbd> intersects (or pick the mode in the bar). A click deselects.</td></tr>
     <tr><td>Magic wand</td><td><kbd>W</kbd></td><td>An area of one color. With Contiguous off, or <kbd>Ctrl</kbd>+click, that color everywhere. The same modes as Select.</td></tr>
     <tr><td>Move</td><td><kbd>V</kbd></td><td>Moves the selected pixels, or the whole drawing. <kbd>Shift</kbd>: one axis; <kbd>Ctrl</kbd>: move a copy.</td></tr>
@@ -151,15 +155,28 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
 
 <section id="palette">
 <h3>Palette</h3>
-<figure class="shot shot-narrow"><a href="img/palette.png"><img src="img/palette.png" alt="The palette panel: primary and secondary colors, search, the ramps and the Used strip" width="279" height="527"></a></figure>
+<figure class="shot shot-narrow"><a href="img/palette.png"><img src="img/palette.png" alt="The palette panel: primary and secondary colors, search, the ramps and the Used strip" width="279" height="546"></a></figure>
 <ul>
   <li>The colors are the project’s palette: a <code>.gpl</code> file of its own, or else the palette that comes with the editor (see <a href="#settings">Project settings</a>). Tools paint only these colors. Pasted and imported images snap to the nearest one, except on Guide layers.</li>
   <li>When the palette has ramps, they lie two per row, each from light to dark. The editor’s own palette has 50 ramps of five, from Bright through Light, Pivot and Shade to Deep. Above the ramps are transparent and the colors that belong to no ramp. A palette without ramps is plain rows of ten.</li>
-  <li>Every color is usable: transparency is separate, unlike Aseprite’s index 0.</li>
-  <li>Left click sets the <b>primary</b> color, right click the <b>secondary</b>, both in the grid and in the Used strip. The buttons beside the two big swatches swap and reset them.</li>
+  <li>Every color is usable, at any <a href="#transparency">opacity</a>: transparency is separate, unlike Aseprite’s index 0.</li>
+  <li>Left click sets the <b>primary</b> color, right click the <b>secondary</b>, both in the grid and in the Used strip. The buttons beside the two big swatches swap and reset them, and <b>Opacity</b> under their names sets how solid both paint.</li>
   <li><kbd>Ctrl</kbd>+wheel, over the canvas or the palette, moves the primary color one swatch per notch in palette order. Wheel down goes along the ramp towards its dark end and on into the next ramp; after the last ramp come the colors outside the ramps, then the first ramp again. Wheel up goes back. <kbd>Ctrl+Shift</kbd>+wheel does the same with the secondary color. The status bar names the new color, and a touchpad pinch still zooms.</li>
   <li>The <b>search</b> box dims colors whose name, ramp or hex code does not match. The names come from the palette file; the editor’s own palette has names such as “Fair Skin” and “Swamp Moss”. <kbd>Enter</kbd> picks the first match as primary, <kbd>Shift+Enter</kbd> as secondary.</li>
   <li><b>Used</b> lists the colors of this frame or the whole sprite (<i>Frame</i> / <i>Sprite</i>).</li>
+</ul>
+</section>
+
+<section id="transparency">
+<h3>Transparency</h3>
+<figure class="shot"><a href="img/transparency.png"><img src="img/transparency.png" alt="A glass flask with a soft shadow in the transparency view: red corners on every pixel that is not solid, strongest where the canvas is empty" width="1114" height="588"></a></figure>
+<p>Every pixel has an opacity of its own, from solid to empty. A sprite whose pixels are all solid or empty is handled and saved exactly as if there were no such thing.</p>
+<ul>
+  <li><b>Painting.</b> <i>Opacity</i> beside the colors sets how solid the tools paint; click its number to go back to 100%. A new pixel takes the place of the old one, color and opacity both, so painting twice over a spot does not make it denser.</li>
+  <li><b>Changing it</b> without touching the colors: the Transparency tool (<kbd>A</kbd>) does it by hand, <i>Edit › Transparency…</i> for the selection or the whole drawing. There <i>No half-transparent pixels</i> makes each one either solid or empty.</li>
+  <li><b>The transparency view</b> (<kbd>Shift+A</kbd>, or the button with red corners above the canvas) marks every pixel that is not solid with red corners: at half strength when it hardly lets anything through, at full strength when it is empty. It looks at the layers together, without Guide layers. A half-transparent pixel with something solid under it is marked too. The status bar tells the opacity of the pixel under the pointer.</li>
+  <li><b>Layers</b> mix where they overlap, on the canvas and in the exported files alike. Merge down makes such a mix the nearest palette color.</li>
+  <li><b>Images from elsewhere</b> keep their half-transparent pixels. <i>Sprite › Import image as layer…</i> has a box for it, when the image has some.</li>
 </ul>
 </section>
 
@@ -284,7 +301,8 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
   <li><kbd>Ctrl+A</kbd> selects all, <kbd>Ctrl+D</kbd> deselects, <kbd>Ctrl+I</kbd> inverts. <kbd>Delete</kbd> clears the selected pixels; with nothing selected, it empties the layer in this frame (on a <a href="#proposals">proposal row</a>, the proposal).</li>
   <li>Moved or pasted pixels float: the arrow keys nudge them (<kbd>Shift</kbd>: 10 px), <kbd>Enter</kbd> drops them, <kbd>Esc</kbd> cancels. Copy and paste work across tabs; images pasted from other apps snap to the palette.</li>
   <li><kbd>Shift+H</kbd> and <kbd>Shift+V</kbd> flip, <kbd>Ctrl+R</kbd> rotates the selection a quarter turn, or the drawing when nothing is selected. <kbd>Ctrl+Shift+R</kbd> rotates it by any angle; see <a href="#rotate">Rotate by angle</a>. The <i>Sprite</i> menu flips or rotates the whole sprite, changes the canvas size, keeps its <a href="#variants">color variants</a> and imports an image as a layer.</li>
-  <li><i>Edit › Replace color…</i> (<kbd>Shift+R</kbd>) swaps a color for another, or for transparent, in the drawing, the layer or the whole sprite.</li>
+  <li><i>Edit › Replace color…</i> (<kbd>Shift+R</kbd>) swaps a color for another, or for transparent, in the drawing, the layer or the whole sprite. It finds the color at any opacity, and the opacity stays.</li>
+  <li><i>Edit › Transparency…</i> gives the selection or the drawing one opacity, or takes half-transparent pixels away; see <a href="#transparency">Transparency</a>.</li>
   <li><i>Edit › Outline…</i> (<kbd>Shift+O</kbd>) adds a 1 px outline in the primary color, on 4 or 8 sides.</li>
   <li><i>Edit › Propose fill…</i> proposes pixels for the selection from your own sprites, on the layer’s proposal row; see <a href="#propose-fill">Propose fill</a>.</li>
 </ul>
@@ -362,6 +380,26 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
 </ul>
 </section>
 
+<section id="specials">
+<h3>Special values</h3>
+<figure class="shot"><a href="img/specials.png"><img src="img/specials.png" alt="A lantern with the Special values tool: a pixel at the tip of the flame is open and has sparks and light, with the other kinds of the project to add" width="1114" height="588"></a></figure>
+<p>A pixel can carry a note for the game: sparks fly from here, this is where the hand is, behind this door is the cellar. Such a special value is a <b>key</b> (<code>sparks</code>), and a <b>value</b> if it needs one (<code>door = cellar</code>, <code>light = 40</code>). The game reads them from the exported files; the pixels stay as they are.</p>
+<ul>
+  <li><b>The tool</b> (<kbd>S</kbd>): click a pixel, empty or not, to see what it holds, and add or change it there. <kbd>Enter</kbd> or a click elsewhere closes the little window. <kbd>Shift</kbd>+click, or a drag, puts the value given last on more pixels. The right button takes a pixel’s values away.</li>
+  <li><b>The project’s own kinds</b> are offered as buttons. Any other name works too; <i>keep</i> beside it adds it to the project. <i>Sprite › Special values of the project…</i> edits the list: what each is called, its color, whether it takes a text, a number or one of a few choices. The list is the setting <a href="#settings-specials"><code>specials</code></a>.</li>
+  <li><b>Seeing them.</b> The tool marks every pixel that has some, in the color of its key; the status bar tells what the one under the pointer holds. <kbd>Shift+S</kbd> keeps the marks on with every tool. Once a sprite has special values, a button with a pin above the canvas counts them and lists them; click one to go to it.</li>
+  <li><b>They belong to the drawing</b>, on its layer: linked frames share them, and they move, flip, turn and copy with a selection. A frame with another drawing has its own, so a hand can move with an animation. A Guide layer’s stay out of the game (a <a href="#strips">Glow layer</a>’s go in).</li>
+</ul>
+<h4 id="specials-game">Reading them in the game</h4>
+<p>Every exported PNG with special values has them in a text of its own (a <code>tEXt</code> chunk named <code>Specials</code>), as JSON: <code>[{"x": 11, "y": 12, "key": "light", "value": 40}, …]</code>. <code>x</code> and <code>y</code> are pixels of that picture from its top left corner, so in a strip <code>x</code> divided by the frame’s width is the frame, and the remainder is the place in it. A <code>value</code> is a text or a number, and is left out when there is none. PNGs without any have no such text.</p>
+<p>In <b>Godot</b> the SpriteFrames have them by animation and frame, in pixels of the frame:</p>
+<pre><code>var specials = $Lamp.sprite_frames.get_meta("specials", {})
+for s in specials.get($Lamp.animation, {}).get($Lamp.frame, []):
+    if s.key == "light":
+        $Glow.position = Vector2(s.x, s.y)</code></pre>
+<p>In <b>Python</b>, <code>json.loads(Image.open("lantern@4.png").text["Specials"])</code> with Pillow. In <b>Rust</b>, the <code>png</code> crate has the text in <code>reader.info().uncompressed_latin1_text</code>. When the game cannot read a PNG’s texts, <code>python3 sprite_tool.py specials *.png &gt; specials.json</code> writes them all into one file.</p>
+</section>
+
 <section id="undo">
 <h3>Undo and recovery</h3>
 <ul>
@@ -377,7 +415,7 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
   <li><i>Open</i> lists <code>.aseprite</code> files and PNG images too; they open as a copy. Opening one converts it: off-palette colors map to the nearest palette color (the import notes say which), Aseprite’s linked and repeated images become linked drawings, and locked and hidden layers stay so. Aseprite reference layers become Guide layers.</li>
   <li>Save writes <code>&lt;name&gt;.tqsprite</code> next to it; the original is never modified. Once the <code>.tqsprite</code> exists, opening the <code>.aseprite</code> again offers that file instead.</li>
   <li>An import starts as <i>Whole sprite</i> without a scene. One with several layers that is at least 320 × 180 pixels, the size of a small screen, starts as <i>Each layer separately</i>. <i>Game export…</i> changes either.</li>
-  <li><i>Save ▾ › Save .aseprite copy…</i> writes a new <code>.aseprite</code>, never over an existing file. Guide layers become layers named <code>[ref] …</code>, which import back as Guide layers; a proposal layer becomes a layer of its own, <code>&lt;layer&gt; (proposal)</code>, right above its layer; export settings are not kept.</li>
+  <li><i>Save ▾ › Save .aseprite copy…</i> writes a new <code>.aseprite</code>, never over an existing file. Guide layers become layers named <code>[ref] …</code>, which import back as Guide layers; a proposal layer becomes a layer of its own, <code>&lt;layer&gt; (proposal)</code>, right above its layer; export settings and <a href="#specials">special values</a> are not kept.</li>
 </ul>
 </section>
 
@@ -466,7 +504,7 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
 <figure class="shot"><a href="img/strips.png"><img src="img/strips.png" alt="The editor with a lantern of four frames opened from lantern@4.png: the layers Glow and Image in the timeline, and the preview showing the lantern in the dark with its flame shining" width="1440" height="900"></a></figure>
 <p>A strip is one picture with the frames side by side. <code>bat@4.png</code> has four frames of <code>bat</code>; a sprite of one frame is just <code>bat.png</code>. <code>bat@4.glow.png</code>, of the same size, holds what shines by itself: eyes, embers, a lit window.</p>
 <ul>
-  <li><b>Opening one</b>, from <i>Open</i> or with a link, gives a sprite with its frames: the picture on the layer <i>Image</i>, the glow on a layer <i>Glow</i>. Its pixels are what the file has. When some have colors the palette does not have, or are half-transparent, the editor asks whether to keep them or change them.</li>
+  <li><b>Opening one</b>, from <i>Open</i> or with a link, gives a sprite with its frames: the picture on the layer <i>Image</i>, the glow on a layer <i>Glow</i>. Its pixels are what the file has. When some have colors the palette does not have, the editor asks whether to keep them or change them. <a href="#specials">Special values</a> in the file come along.</li>
   <li><b>Save</b> writes <code>bat.tqsprite</code>, with the layers, and the strips where the game reads them. Nothing drawn on a Glow layer: no glow file. When the number of frames changes, <code>bat@5.png</code> takes the place of <code>bat@4.png</code>, so there is always one strip of a name. From then on open the <code>.tqsprite</code>, or the strip: a strip that has a sprite opens it.</li>
   <li><b>Somebody else’s picture is not replaced unasked.</b> The first time a save would change a strip that this sprite did not write, or that another program has changed since, the editor asks. <i>Not now</i> leaves the game’s file as it is, and the save details keep a <i>Replace…</i> button. A copy of every picture replaced like this is kept with the <a href="#undo">unsaved work</a>, in a folder <code>replaced</code>. A strip that belongs to another sprite of the project is never replaced.</li>
   <li><b>A Glow layer</b> is a Guide layer, shown faded over the picture; right-click a layer to make one. Only what is drawn can shine: a glow over an empty pixel does nothing, and the save says so. Several Glow layers go into one file.</li>
@@ -526,6 +564,7 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
     <tr><td><code>rooms</code></td><td><code>null</code>: off</td><td>How the project’s room scenes are made. Turns on <i>Add to room scene…</i>, the <a href="#room-overlay">room overlay</a> and the storyboard room picker.</td></tr>
     <tr><td><code>moods</code></td><td><code>null</code>: off</td><td>Where the project keeps its moods. Turns on <a href="#moods"><i>Moods…</i></a> and the Light layer.</td></tr>
     <tr><td><code>strips</code></td><td><code>null</code>: off</td><td>The game reads its sprites as <a href="#strips">PNG strips</a>: <code>true</code>, or how fast it plays them, described below. New sprites are then exported as strips.</td></tr>
+    <tr><td><code>specials</code></td><td><code>[]</code></td><td>The <a href="#specials">special values</a> the editor offers for a pixel, described below.</td></tr>
     <tr><td><code>godot</code></td><td><code>true</code></td><td><code>false</code>: the game is not made with Godot. The editor does not speak of it and offers only strips, which are then on.</td></tr>
   </tbody>
 </table>
@@ -600,6 +639,19 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
   }
 }</code></pre>
 
+<h4 id="settings-specials">Special values</h4>
+<p>A list of the kinds a project uses. <i>Sprite › Special values of the project…</i> writes it, and leaves the rest of the file as it is.</p>
+<table class="ref settings">
+  <thead><tr><th>Key</th><th>Default</th><th>What it sets</th></tr></thead>
+  <tbody>
+    <tr><td><code>key</code></td><td>needed</td><td>The word the game reads: letters, digits, <code>_</code>, <code>-</code>, <code>.</code> and <code>:</code>, at most 64, starting with a letter, digit or <code>_</code>.</td></tr>
+    <tr><td><code>name</code></td><td>the key</td><td>What the editor calls it.</td></tr>
+    <tr><td><code>value</code></td><td><code>null</code></td><td>What it takes: <code>null</code> (the key says it all), <code>"text"</code>, <code>"number"</code>, or a list of texts to choose from.</td></tr>
+    <tr><td><code>color</code></td><td>one made from the key</td><td>The color of its mark, <code>"#rrggbb"</code>.</td></tr>
+    <tr><td><code>note</code></td><td><code>null</code></td><td>What it is for: the tooltip of its button.</td></tr>
+  </tbody>
+</table>
+
 <h4>An example</h4>
 <p>Every key, with rooms and moods on. Leave out what you do not need.</p>
 <pre><code id="settings-example">{
@@ -645,6 +697,11 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
     "hint": "The game shows it in a room whose mood is “{name}”."
   },
   "strips": null,
+  "specials": [
+    { "key": "sparks", "name": "Sparks", "color": "#ffb347", "note": "Sparks fly from here" },
+    { "key": "door", "name": "Door", "value": "text", "note": "The room behind it" },
+    { "key": "ground", "value": ["stone", "mud", "grass"] }
+  ],
   "godot": true
 }</code></pre>
 </section>
@@ -674,7 +731,7 @@ python3 path/to/tumeric-sprite/server.py --project ~/my-game   # from any other 
 <table><tbody>
   <tr><td class="k">Left / right button</td><td>Paint with the primary / secondary color</td></tr>
   <tr><td class="k"><kbd>Alt</kbd> + click</td><td>Pick a color (with a paint tool)</td></tr>
-  <tr><td class="k"><kbd>Shift</kbd> + click</td><td>Line from the last point (Pencil, Eraser, Shade)</td></tr>
+  <tr><td class="k"><kbd>Shift</kbd> + click</td><td>Line from the last point (Pencil, Eraser, Shade, Transparency)</td></tr>
   <tr><td class="k"><kbd>Shift</kbd> + <kbd>Alt</kbd> + click</td><td>The same line, snapped to 15° steps</td></tr>
   <tr><td class="k"><kbd>Space</kbd> + drag, middle drag</td><td>Pan</td></tr>
   <tr><td class="k">Wheel</td><td>Zoom at the pointer</td></tr>

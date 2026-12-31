@@ -656,6 +656,28 @@ class Project:
         with self.lock:
             return self._mood_call(moods.delete, where, name, base)
 
+    # ------------------------------------------------------------ the project's special values
+
+    def put_special(self, key, raw):
+        """Defines a kind of special value (project.special_kind) in the project's settings file, in the
+        place of the one called key. {"specials": every kind now}."""
+        with self.lock:
+            try:
+                project.put_special(self.root, _json(raw), key or None)
+            except ValueError as e:
+                raise ApiError(400, str(e)) from None
+            return {"specials": self._specials_now()}
+
+    def delete_special(self, key):
+        with self.lock:
+            project.delete_special(self.root, key)
+            return {"specials": self._specials_now()}
+
+    def _specials_now(self):
+        """The kinds in the file that was just written (a request's settings are those from before)."""
+        with project.pinned(None):
+            return project.load(self.root).specials
+
     def delete_recovery(self, rel):
         with self.lock:
             return {"ok": True, "deleted": self._remove_recovery(rel)}
@@ -742,6 +764,8 @@ class Handler(SimpleHTTPRequestHandler):
         ("GET", "/api/mood"): lambda p, q, b: p.mood(q.get("name")),
         ("PUT", "/api/mood"): lambda p, q, b: p.put_mood(q.get("name"), b, q.get("base"), q.get("rename_from")),
         ("DELETE", "/api/mood"): lambda p, q, b: p.delete_mood(q.get("name"), q.get("base")),
+        ("PUT", "/api/special"): lambda p, q, b: p.put_special(q.get("key"), b),
+        ("DELETE", "/api/special"): lambda p, q, b: p.delete_special(q.get("key")),
     }
 
     def do_GET(self):

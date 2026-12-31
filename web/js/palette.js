@@ -7,7 +7,7 @@
 // with ramps reads: the panel's layout, Shade, the gradient's Ramp, Whole ramp in color maps.
 // step() moves within a ramp (the Shade tool), cycle() through the whole palette (Ctrl+wheel).
 
-import { rgba } from './pixels.js';
+import { rgba, solid, withAlpha, isHalf, percentOf } from './pixels.js';
 
 // Words a ramp's color names may end with (the bundled palette's steps); see rampName.
 export const RAMP_STEPS = ['Bright', 'Light', 'Pivot', 'Shade', 'Deep'];
@@ -39,15 +39,16 @@ export class Palette {
 
   get size() { return this.colors.length; }
 
-  // Index of an opaque color, -1 for transparent or off-palette colors.
+  // Index of a pixel's color, whatever its opacity; -1 for empty pixels and off-palette colors.
   indexOf(color) {
-    return this.index.get(color) ?? -1;
+    return color >>> 24 ? this.index.get(solid(color)) ?? -1 : -1;
   }
 
   nameOf(color) {
     if ((color >>> 24) === 0) return 'Transparent';
     const i = this.indexOf(color);
-    return i >= 0 ? this.names[i] : `Off-palette ${toHex(color)}`;
+    const name = i >= 0 ? this.names[i] : `Off-palette ${toHex(color)}`;
+    return isHalf(color) ? `${name} (${percentOf(color >>> 24)}%)` : name;
   }
 
   // Closest palette color by squared RGB distance.
@@ -68,10 +69,10 @@ export class Palette {
     return best;
   }
 
-  // Snap any RGBA pixel to the palette: alpha < 128 -> transparent, else nearest opaque color.
+  // Snap any RGBA pixel to the palette: the nearest color, with the pixel's own alpha.
   snap(p) {
-    if ((p >>> 24) < 128) return 0;
-    return this.indexOf((p | 0xff000000) >>> 0) >= 0 ? (p | 0xff000000) >>> 0 : this.nearest(p & 255, (p >>> 8) & 255, (p >>> 16) & 255);
+    if (!(p >>> 24)) return 0;
+    return this.indexOf(p) >= 0 ? p : withAlpha(this.nearest(p & 255, (p >>> 8) & 255, (p >>> 16) & 255), p >>> 24);
   }
 
   snapBuffer(buf) {
@@ -87,12 +88,12 @@ export class Palette {
   }
 
   // One step towards the light end (dir -1) or the dark end (dir 1) of the color's ramp. Colors
-  // outside a ramp, at the end of their ramp, or transparent come back unchanged.
+  // outside a ramp, at the end of their ramp, or transparent come back unchanged. (The alpha stays.)
   step(color, dir) {
     const i = this.indexOf(color);
     const k = this.rampStart(i);
     const j = i + dir;
-    return k < 0 || j < k || j >= k + this.ramps.size ? color : this.colors[j];
+    return k < 0 || j < k || j >= k + this.ramps.size ? color : withAlpha(this.colors[j], color >>> 24);
   }
 
   // The previous (dir -1) or next (dir 1) entry in palette order, over all of it and wrapping

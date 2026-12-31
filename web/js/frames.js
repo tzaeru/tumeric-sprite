@@ -16,6 +16,8 @@ import {
   addLayer, uniqueLayerName, createLayer, blendRect, layerHasProposalPixels, DEFAULT_DURATION,
 } from './doc.js';
 import { clamp, range, intProblem } from './util.js';
+import { isHalf } from './pixels.js';
+import { NONE, pasted } from './specials.js';
 
 export const MAX_DURATION = 60000;
 export const MAX_NEW_FRAMES = 64; // frames one "New animation" may add
@@ -251,8 +253,10 @@ export function mergeDownProblem(doc, index) {
 // Merges layer `index` into the layer below, frame by frame. Each distinct (lower drawing,
 // upper drawing) pair becomes one drawing, so linked cels stay linked; frames where the upper
 // layer is empty keep the lower drawing itself. The result keeps the lower layer's name and
-// settings. Returns the lower layer, or null (see mergeDownProblem).
-export function mergeDown(doc, index) {
+// settings. Where a half-transparent pixel mixes with the one under it the new color is the nearest
+// one of `palette`; the special values of both stay (the upper's where both have one). Returns the
+// lower layer, or null (see mergeDownProblem).
+export function mergeDown(doc, index, palette = null) {
   if (mergeDownProblem(doc, index)) return null;
   const upper = doc.layers[index];
   const lower = doc.layers[index - 1];
@@ -267,7 +271,10 @@ export function mergeDown(doc, index) {
     if (!byUpper.has(ud)) {
       const px = ld ? ld.pixels.slice() : new Uint32Array(W * doc.height);
       blendRect(px, ud.pixels, W, full);
-      byUpper.set(ud, newDrawing(doc, lower, px));
+      if (palette && ld) ud.pixels.forEach((p, i) => { if (isHalf(p) && ld.pixels[i]) px[i] = palette.snap(px[i]); });
+      const d = newDrawing(doc, lower, px);
+      d.specials = pasted(ld?.specials ?? NONE, ud.specials, 0, 0, W, doc.height);
+      byUpper.set(ud, d);
     }
     return byUpper.get(ud);
   });

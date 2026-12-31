@@ -17,6 +17,9 @@
 //   strips                 null, or {fps, speeds: {name: fps}}: the game reads PNG strips
 //                          (name@4.png, name@4.glow.png), which open as sprites and are what new
 //                          sprites export; and how fast it plays them
+//   specials               the special values its pixels can have, as the editor offers them: [{key, name,
+//                          value (null, 'text', 'number' or a list of texts), color, note}]
+//                          (specials.js); setSpecials() after the page changed the settings file
 //   godot_files            false: the game is not made with Godot, and the editor does not speak of it
 //   warnings               what the server ignored in the settings file, and why; main.js shows
 //                          them when the editor starts
@@ -33,7 +36,7 @@ const FALLBACK = {
   palette: '', ramps: null,
   sprites_dir: 'sprites', export_dir: 'sprites/export', skip_dirs: [],
   untitled: { w: 32, h: 32 }, default_preset: '', presets: [],
-  rooms: null, moods: null, strips: null, godot_files: true, warnings: [],
+  rooms: null, moods: null, strips: null, specials: [], godot_files: true, warnings: [],
 };
 
 const side = (v) => Number.isInteger(v) && v >= 1;
@@ -60,12 +63,16 @@ export function setProject(json) {
   p.rooms = record(p.rooms);
   p.moods = record(p.moods);
   p.strips = record(p.strips) && { fps: 10, ...p.strips, speeds: record(p.strips.speeds) ?? {} };
+  p.specials = Array.isArray(p.specials) ? p.specials : [];
   p.godot_files = p.godot_files !== false;
   p.presets = (Array.isArray(p.presets) ? p.presets : []).map((v) => preset(v, newMode(p))).filter(Boolean);
   p.warnings = (Array.isArray(p.warnings) ? p.warnings : []).map(String);
   project = p;
   return p;
 }
+
+// The kinds of special values the server answered when one was put into the settings file.
+export const setSpecials = (kinds) => { project.specials = kinds; };
 
 // Whether the project has a feature ('rooms', 'moods', 'ramps', 'strips'); no feature named: always.
 export const hasFeature = (feature, p = project) => !feature || !!p[feature];

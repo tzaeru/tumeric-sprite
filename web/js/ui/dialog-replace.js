@@ -6,6 +6,7 @@
 
 import * as shortcuts from '../shortcuts.js';
 import { layerDrawings, layerProposals } from '../doc.js';
+import { solid } from '../pixels.js';
 import { toHex } from '../palette.js';
 import { guarded } from '../tools/index.js';
 import * as sel from '../selection.js';
@@ -85,7 +86,7 @@ function colorPicker(ed, { label, value, quick, used, onPick }) {
 // A color of the current drawing (when the primary color is transparent), else any used one.
 function firstColor(ed, used) {
   const d = ed.currentDrawing();
-  if (d) for (const p of d.pixels) if (isOpaque(p)) return p >>> 0;
+  if (d) for (const p of d.pixels) if (isOpaque(p)) return solid(p);
   return used[0] ?? null;
 }
 

@@ -22,6 +22,10 @@ export const ICONS = {
   gradient: filled('<path d="M2 3h4v10H2zM6 3h2v2H6zM8 5h2v2H8zM6 7h2v2H6zM8 9h2v2H8zM6 11h2v2H6zM10 3h2v2h-2zM12 7h2v2h-2zM10 11h2v2h-2z" fill="currentColor"/>'),
   shade: svg('<circle cx="8" cy="8" r="5.6"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/>'),
   eyedropper: svg('<path d="M14 2a1.8 1.8 0 0 0-2.6 0L9.8 3.6 9 2.8 7.8 4l4.2 4.2 1.2-1.2-.8-.8L14 4.6A1.8 1.8 0 0 0 14 2z"/><path d="M9.6 5.8l-6.4 6.4-.6 2.2 2.2-.6 6.4-6.4"/>'),
+  // a square that fades out into the checkerboard
+  opacity: filled('<path d="M2.5 2.5h5.5v11H2.5z" fill="currentColor"/><path d="M8 2.5h2.8v2.7H8zM10.8 5.2h2.7V8h-2.7zM8 8h2.8v2.8H8zM10.8 10.8h2.7v2.7h-2.7z" fill="currentColor" fill-opacity=".6"/>'),
+  // a pin: something is at this pixel
+  specials: svg('<path d="M8 14.2S3.7 9.9 3.7 6.600a4.3 4.3 0 0 1 8.6 0C12.3 9.9 8 14.2 8 14.200z"/><rect x="6.6" y="5.2" width="2.8" height="2.8" fill="currentColor" stroke="none"/>', 1.3),
   select: svg(`<rect x="2.5" y="3.5" width="11" height="9" ${DASHED}/>`),
   lasso: svg('<path d="M4.6 10.7C2.9 10 2 8.9 2 7.6 2 5 4.7 3 8 3s6 2 6 4.6-2.7 4.6-6 4.6c-.7 0-1.4-.1-2-.2" stroke-dasharray="2.2 1.6" stroke-linecap="butt"/><path d="M5.6 10.5c-.9.5-1.3 1.2-1 1.9.4.9 1.7.9 2.1 1.8"/>'),
   wand: svg('<path d="M2.5 13.5l7.5-7.5"/><path d="M11.5 1.8v2.4M11.5 7.6v1.6M8 5h1.6M13.4 5h1.6M9.2 2.7l.9.9M13.8 7.3l-.9-.9M13.8 2.7l-.9.9"/>'),
@@ -61,6 +65,9 @@ export const ICONS = {
   // the room overlay: a doorway on the floor line (exits, the walkable area)
   room: svg('<path d="M1.8 13.5h12.4"/><path d="M4.5 13.5V3.3c0-.5.4-.8.8-.8h5.4c.4 0 .8.3.8.8v10.2"/><path d="M9.2 8.4h.01" stroke-width="1.8"/>'),
   grid: svg('<rect x="2" y="2" width="12" height="12" rx=".5"/><path d="M6 2v12M10 2v12M2 6h12M2 10h12"/>', 1.2, ''),
+
+  // the transparency view: a pixel with red corners
+  transparency: svg('<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" stroke="#ff4a55" stroke-width="1.7" stroke-linejoin="miter" stroke-linecap="butt"/><rect x="5.2" y="5.2" width="5.6" height="5.6" fill="currentColor" fill-opacity=".35" stroke-width="1"/>'),
 
   // timeline
   eye: svg('<path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/>', 1.3),

@@ -8,10 +8,12 @@
 
 import { RAMP_STEPS, toHex, luminance } from '../palette.js';
 import { layerDrawings } from '../doc.js';
+import { solid } from '../pixels.js';
 import * as shortcuts from '../shortcuts.js';
 import { ICONS } from '../icons.js';
 import { matchesQuery, plural, loadJSON, saveJSON, WheelSteps } from '../util.js';
 import { $, h, segmented } from './dom.js';
+import { opacitySlider } from './opacity-slider.js';
 
 export const TRANSPARENT = -2; // layout index of the transparent swatch (-1 = not in the palette)
 const USED_MAX = 64;
@@ -72,7 +74,7 @@ export function colorMatches(palette, i, query) {
   return matchesQuery(hay, query);
 }
 
-// Distinct opaque colors in one frame (frame = index) or in every drawing (frame = null) of the
+// Distinct colors, whatever their opacity (as solid pixels), in one frame (frame = index) or in every drawing (frame = null) of the
 // layers that are not guides, their proposals included, in palette order (off-palette colors last).
 export function usedColors(doc, palette, frame = null) {
   const seen = new Set();
@@ -82,7 +84,7 @@ export function usedColors(doc, palette, frame = null) {
       const p = px[i];
       if (p === last) continue;
       last = p;
-      if (p >>> 24) seen.add(p);
+      if (p >>> 24) seen.add(solid(p));
     }
   };
   for (const l of doc.layers) {
@@ -154,7 +156,9 @@ function syncColors() {
     const i = indexOfColor(c);
     const big = el[which];
     big.classList.toggle('transparent', i === TRANSPARENT);
-    big.style.background = i === TRANSPARENT ? '' : toHex(c);
+    // Painting half-transparent: the swatch's lower corner is as the paint will be.
+    const faint = `${toHex(c)}${ed.paintAlpha.toString(16).padStart(2, '0')}`;
+    big.style.background = i === TRANSPARENT ? '' : ed.paintAlpha === 255 ? toHex(c) : `linear-gradient(135deg, ${toHex(c)} 50%, ${faint} 50%), var(--checker) 50% / 8px 8px`;
     const name = i === TRANSPARENT ? 'Transparent' : pal.nameOf(c);
     el[`${which}Name`].textContent = name;
     el[`${which}Name`].title = i >= 0 ? describe(pal, i) : name;
@@ -163,6 +167,7 @@ function syncColors() {
     marks[which] = swatches.get(i) ?? null;
     marks[which]?.classList.add(`is-${which}`);
   }
+  el.opacity.sync();
   for (const s of el.used.querySelectorAll('.sw')) {
     const c = Number(s.dataset.c);
     s.classList.toggle('is-primary', c === ed.primary);
@@ -278,6 +283,7 @@ export function init(editor) {
   el.search = h('input', { type: 'search', class: 'pp-search', placeholder: searchPlaceholder(ed.palette), spellcheck: false, autocomplete: 'off', 'aria-label': 'Find a palette color by name' });
   el.primary = h('div', { class: 'pp-big pp-primary' });
   el.secondary = h('div', { class: 'pp-big pp-secondary' });
+  el.opacity = opacitySlider(ed);
   el.primaryName = h('span', { class: 'pp-cname' });
   el.secondaryName = h('span', { class: 'pp-cname' });
   const swap = h('button', {
@@ -285,11 +291,12 @@ export function init(editor) {
     html: ICONS.swap, onclick: () => ed.swapColors(),
   });
   const reset = h('button', {
-    type: 'button', class: 'icon-btn ghost pp-reset', title: 'Reset: dark primary, transparent secondary', 'aria-label': 'Reset colors',
+    type: 'button', class: 'icon-btn ghost pp-reset', title: 'Reset: dark primary, transparent secondary, 100% opacity', 'aria-label': 'Reset colors',
     html: ICONS.reset,
     onclick: () => {
       ed.setColor('primary', ed.palette.defaultPrimary());
       ed.setColor('secondary', 0);
+      ed.setPaintAlpha(255);
     },
   });
   el.grid = h('div', { class: 'pp-grid', 'aria-label': 'Palette colors' });
@@ -315,7 +322,8 @@ export function init(editor) {
       h('div', { class: 'pp-pair' }, el.secondary, el.primary),
       h('div', { class: 'pp-names' },
         h('div', { class: 'pp-name-row' }, h('span', { class: 'pp-tag' }, 'Primary'), el.primaryName),
-        h('div', { class: 'pp-name-row' }, h('span', { class: 'pp-tag' }, 'Secondary'), el.secondaryName)),
+        h('div', { class: 'pp-name-row' }, h('span', { class: 'pp-tag' }, 'Secondary'), el.secondaryName),
+        el.opacity.el),
       h('div', { class: 'pp-btns' }, swap, reset)),
     el.grid,
     el.info,

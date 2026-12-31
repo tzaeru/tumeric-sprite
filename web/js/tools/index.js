@@ -46,7 +46,7 @@ import { clamp } from '../util.js';
 import * as shortcuts from '../shortcuts.js';
 import { toast } from '../ui/toast.js';
 
-const TOOL_ORDER = ['pencil', 'eraser', 'line', 'rect', 'ellipse', 'fill', 'gradient', 'shade', 'eyedropper', 'select', 'wand', 'move'];
+const TOOL_ORDER = ['pencil', 'eraser', 'line', 'rect', 'ellipse', 'fill', 'gradient', 'shade', 'opacity', 'eyedropper', 'specials', 'select', 'wand', 'move'];
 const STORE_KEY = 'tq-sprite.tool-options';
 
 // Generic tool options. type: range {min, max} | choice {choices: [{value, label, icon?}]} | bool
@@ -188,7 +188,7 @@ function makeCtx(tool, button = 0) {
     editor: ed,
     tool,
     button,
-    color: button === 2 ? ed.secondary : ed.primary,
+    color: ed.paintColor(button === 2 ? 'secondary' : 'primary'), // with the opacity set for painting
     get doc() { return ed.doc; },
     get frame() { return ed.frame; },
     get opts() { return opts; },

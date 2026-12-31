@@ -441,15 +441,15 @@ def test_paste_images_from_other_apps_and_our_own_png(browser, artifacts=None):
     assert (f['x'], f['y'], f['w'], f['h']) == (3, 3, 4, 3), f
     b.key('Escape')
 
-    # A 6x4 image from another app: off-palette red, one transparent and one faint pixel.
+    # A 6x4 image from another app: off-palette red, one empty and one faint pixel.
     assert paste_image(c, 6, 4, 'rgb(250, 12, 9)') == 'image'
     f = c.sel()['floating']
     assert (f['w'], f['h']) == (6, 4)
     assert 0 <= f['x'] <= 26 and 0 <= f['y'] <= 20
     info = c.js("""
         const f = __editor.selection.floating, pal = __editor.palette;
-        return [f.pixels[0], f.pixels[1], pal.indexOf(f.pixels[2])];""")
-    assert info[0] == 0 and info[1] == 0 and info[2] >= 0, 'faint pixels drop out, colors snap to the palette'
+        return [f.pixels[0], f.pixels[1] >>> 24, pal.indexOf(f.pixels[1]), pal.indexOf(f.pixels[2])];""")
+    assert info[0] == 0 and 0 < info[1] < 255 and info[2] >= 0 and info[3] >= 0, 'faint pixels stay faint, colors snap to the palette'
     assert 'snapped to the palette' in c.status()
     c.shot('pasted-image')
     b.key('Enter')
@@ -460,7 +460,7 @@ def test_paste_images_from_other_apps_and_our_own_png(browser, artifacts=None):
     assert c.sel()['floating']['w'] == 40
     assert 'larger than the canvas' in c.status()
     b.key('Enter')
-    assert c.opaque() == 32 * 24 - 2
+    assert c.opaque() == 32 * 24 - 1, 'all but the empty pixel; the faint one counts'
     c.no_errors()
 
 

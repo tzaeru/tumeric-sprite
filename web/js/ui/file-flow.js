@@ -43,7 +43,7 @@ import * as api from '../api.js';
 import * as shortcuts from '../shortcuts.js';
 import { docFromJson, snapshotDoc, encodeSnapshot } from '../codec.js';
 import { strokeActive } from '../tools/index.js';
-import { pixelsWithFloating } from '../selection.js';
+import { pixelsWithFloating, specialsWithFloating } from '../selection.js';
 import {
   openPath, saveDoc, setUrlFile, rememberRecent, forgetRecent, baseName, dirName, fileLabel, exportNameFor, parseStrip,
   plainPath,
@@ -622,9 +622,8 @@ async function askingOpen(path, picture) {
     if (choice === 'picture') res = await api.openFile(path, { picture: true });
   }
   if (!res.unlike) return res;
-  const { remapped, colors, semi } = res.unlike;
-  const has = [remapped && `${plural(remapped, 'pixel')} in ${plural(colors.length, 'color')} that the palette does not have`,
-    semi && `${plural(semi, 'half-transparent pixel')}`].filter(Boolean).join(' and ');
+  const { remapped, colors } = res.unlike;
+  const has = `${plural(remapped, 'pixel')} in ${plural(colors.length, 'color')} that the palette does not have`;
   const choice = await ask({
     title: 'Keep its colors?',
     icon: 'info',
@@ -632,7 +631,7 @@ async function askingOpen(path, picture) {
     detail: [
       colors.length ? h('div', { class: 'un-colors' }, colors.slice(0, 24).map((c) => h('span', { class: 'un-color', style: { background: c }, title: c })),
         colors.length > 24 ? h('span', { class: 'muted' }, ` and ${colors.length - 24} more`) : null) : null,
-      h('p', {}, `Keep them, and saving gives the same picture back. Or change them to the nearest palette colors${semi ? ', where a half-transparent pixel becomes either solid or empty' : ''}.`),
+      h('p', {}, 'Keep them, and saving gives the same picture back. Or change them to the nearest palette colors.'),
     ].filter(Boolean),
     buttons: [
       { label: 'Cancel', value: null, left: true },
@@ -736,7 +735,7 @@ function forgetNew(path) {
 // The recovery copy of doc: what saving would write now, floating pixels included (without
 // dropping them), plus who made it from which file version.
 async function recoveryJson(doc) {
-  const snap = snapshotDoc(doc, { pixelsOf: pixelsWithFloating });
+  const snap = snapshotDoc(doc, { pixelsOf: pixelsWithFloating, specialsOf: specialsWithFloating });
   const made = { tab: TAB, base: doc.version ?? null, time: Date.now() };
   return { ...(await encodeSnapshot(snap)), tqRecovery: made };
 }

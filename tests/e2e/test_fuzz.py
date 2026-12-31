@@ -75,10 +75,15 @@ import * as P from './js/proposal.js';
 import { docToJson, docFromJson, base64ToBytes, inflate } from './js/codec.js';
 import { strokeActive } from './js/tools/index.js';
 import { pasteRect } from './js/pixels.js';
+import { applyOpacity } from './js/edit-ops.js';
+import { put as putSpecial } from './js/ui/specials.js';
+import { specialsWithFloating } from './js/selection.js';
+import { ordered, equal } from './js/specials.js';
+import { layerProblem } from './js/tools/index.js';
 
 const ANCHORS = ['nw', 'n', 'ne', 'w', 'c', 'e', 'sw', 's', 'se'];
 const TOOL_KEYS = { pencil: 'B', eraser: 'E', line: 'L', rect: 'U', ellipse: 'Shift+U', fill: 'G', eyedropper: 'I',
-  shade: 'D', select: 'M', lasso: 'Q', wand: 'W', move: 'V' };
+  shade: 'D', opacity: 'A', select: 'M', lasso: 'Q', wand: 'W', move: 'V' };
 const ACTION_KEYS = {
   'edit.undo': 'Ctrl+Z', 'edit.redo': 'Ctrl+Shift+Z', 'edit.copy': 'Ctrl+C', 'edit.cut': 'Ctrl+X',
   'edit.paste': 'Ctrl+V', 'edit.clear': 'Delete', 'edit.flip-h': 'Shift+H', 'edit.flip-v': 'Shift+V',
@@ -147,6 +152,7 @@ function snapDoc(doc) {
       return {
         name: l.name, visible: !!l.visible, locked: !!l.locked, export: !!l.exported, reference: !!l.reference,
         opacity: l.opacity, cels: l.cels.map((d) => (d ? idx.get(d) : null)), drawings: list.map((d) => hashPixels(d.pixels)),
+        specials: list.map((d) => d.specials.map((e) => e.join(' '))),
         // The proposal layer and its pixels (an empty proposal is the same as none: it is not saved).
         proposal: l.proposal ? [!!l.proposal.visible, !!l.proposal.inGame] : null,
         proposals: l.proposal ? list.map((d) => (hasPixels(d.proposal) ? hashPixels(d.proposal.pixels) : null)) : [],
@@ -189,7 +195,7 @@ function snapCommitted() {
   const swap = new Map();
   for (const l of doc.layers) {
     for (const d of layerDrawings(l)) {
-      if (d === fl.drawing) swap.set(d, { ...d, pixels: px });
+      if (d === fl.drawing) swap.set(d, { ...d, pixels: px, specials: specialsWithFloating(d) });
       else if (d.proposal === fl.drawing) swap.set(d, { ...d, proposal: { pixels: px } });
     }
   }
@@ -206,7 +212,7 @@ function selSnap() {
   const parts = [];
   if (s.mask) parts.push(`mask ${s.bounds ? `${s.bounds.w}x${s.bounds.h}@${s.bounds.x},${s.bounds.y}` : '?'} ${hashPixels(s.mask)}`);
   const f = s.floating;
-  if (f) parts.push(`floating ${f.w}x${f.h}@${f.x},${f.y} ${hashPixels(f.pixels)} mask ${f.mask ? hashPixels(f.mask) : '-'} layer ${ed.doc.layers.indexOf(f.layer)} ${f.side ?? 'drawing'}`);
+  if (f) parts.push(`floating ${f.w}x${f.h}@${f.x},${f.y} ${hashPixels(f.pixels)} mask ${f.mask ? hashPixels(f.mask) : '-'} layer ${ed.doc.layers.indexOf(f.layer)} ${f.side ?? 'drawing'}${f.specials?.length ? ` specials ${JSON.stringify(f.specials)}` : ''}`);
   return parts.join(' + ') || 'empty';
 }
 
@@ -225,7 +231,7 @@ function diffSnap(a, b) {
   const n = Math.min(x.layers.length, y.layers.length);
   for (let i = 0; i < n; i++) {
     const [p, q] = [x.layers[i], y.layers[i]];
-    for (const k of ['visible', 'locked', 'export', 'reference', 'opacity', 'cels', 'proposal', 'proposals']) cmp(`layer ${i} "${q.name}" ${k}`, p[k], q[k]);
+    for (const k of ['visible', 'locked', 'export', 'reference', 'opacity', 'cels', 'specials', 'proposal', 'proposals']) cmp(`layer ${i} "${q.name}" ${k}`, p[k], q[k]);
     if (JSON.stringify(p.drawings) !== JSON.stringify(q.drawings)) {
       const changed = q.drawings.map((d, j) => (d !== p.drawings[j] ? letterFor(j) : null)).filter(Boolean);
       out.push(`layer ${i} "${q.name}" pixels of drawing(s) ${changed.join(',') || '(count)'} (${p.drawings.length} -> ${q.drawings.length} drawings)`);
@@ -283,7 +289,7 @@ function badPixel(px, W, palette) {
   for (let i = 0; i < px.length; i++) {
     const p = px[i];
     const a = p >>> 24;
-    if (a === 0 ? p !== 0 : a !== 255 || palette.indexOf(p) < 0) {
+    if (a === 0 ? p !== 0 : palette.indexOf(p) < 0) {
       return `(${i % W},${Math.floor(i / W)}) = 0x${p.toString(16).padStart(8, '0')}`;
     }
   }
@@ -325,6 +331,10 @@ function invariants(kindKey) {
     layerDrawings(l).forEach((dr, di) => {
       if (owner.has(dr) && owner.get(dr) !== l) out.push(`drawing shared by layers "${owner.get(dr).name}" and "${l.name}"`);
       owner.set(dr, l);
+      if (!equal(dr.specials, ordered(dr.specials)) || dr.specials.some(([x, y]) => x < 0 || y < 0 || x >= W || y >= H)) {
+        out.push(`layer ${li} "${l.name}" drawing ${letterFor(di)}: special values out of order or off the canvas: ${JSON.stringify(dr.specials)}`);
+      }
+      if (dr.proposal?.specials?.length) out.push(`layer ${li} "${l.name}" drawing ${letterFor(di)}: its proposal has special values`);
       const items = [[dr, `drawing ${letterFor(di)}`]];
       if (l.proposal && dr.proposal) {
         if (owner.has(dr.proposal)) out.push(`the proposal of layer ${li} "${l.name}" drawing ${letterFor(di)} is shared`);
@@ -341,7 +351,7 @@ function invariants(kindKey) {
         const bad = badPixel(d.pixels, W, ed.palette);
         if (!bad) continue;
         if (mayTaint) T.tainted.add(d);
-        else out.push(`layer ${li} "${l.name}" ${what}: pixel ${bad} is not an opaque palette color or 0`);
+        else out.push(`layer ${li} "${l.name}" ${what}: pixel ${bad} is not a palette color or 0`);
       }
     });
   });
@@ -381,7 +391,7 @@ function viewProblems() {
   const r = { x: 0, y: 0, w: doc.width, h: doc.height };
   const proposals = P.viewProposals(ed);
   const below = compositeFrame(doc, ed.frame, { filter: (l, i) => i < ed.layer && l.visible, proposals });
-  const comp = compositeFrame(doc, ed.frame, { filter: (l, i) => i >= ed.layer && l.visible, proposals, after: v.insertAbove(r) });
+  const comp = compositeFrame(doc, ed.frame, { filter: (l, i) => i >= ed.layer && l.visible, proposals, ...v.replacing(r) });
   const out = [];
   for (const [name, want, got] of [['below', below, v.below.data], ['current+above', comp, v.comp.data]]) {
     for (let i = 0; i < want.length; i++) {
@@ -517,6 +527,7 @@ const toPt = ([fx, fy]) => [Math.floor(fx * ed.doc.width), Math.floor(fy * ed.do
 function prepStroke(o) {
   if (o.color != null) ed.setColor('primary', color(o.color));
   if (o.color2 != null) ed.setColor('secondary', color(o.color2));
+  if (o.alpha != null) ed.setPaintAlpha(o.alpha);
   if (o.via === 'key') pressKey(TOOL_KEYS[o.tool]);
   else shortcuts.run(`tool.${o.tool}`);
   for (const [k, v] of Object.entries(o.opts ?? {})) if (ed.toolOpts[k] !== v) ed.setToolOpt(k, v);
@@ -530,7 +541,7 @@ function strokeDesc(o, pts) {
   const opts = Object.entries(o.opts ?? {}).filter(([k, v]) => DEFAULT_OPTS[k] !== v)
     .map(([k, v]) => (v === true ? k : v === false ? `no ${k}` : `${k}=${v}`));
   const mods = ['shift', 'alt', 'ctrl'].filter((m) => o[m]);
-  const col = o.tool === 'eraser' || ['select', 'lasso', 'wand', 'move', 'eyedropper'].includes(o.tool) ? '' : ` color ${o.button === 2 ? o.color2 : o.color}`;
+  const col = o.tool === 'eraser' || ['select', 'lasso', 'wand', 'move', 'eyedropper'].includes(o.tool) ? '' : ` color ${o.button === 2 ? o.color2 : o.color}${o.alpha < 255 ? ` alpha ${o.alpha}` : ''}`;
   return `${o.tool}${o.button === 2 ? ' right-button' : ''}${mods.length ? ` +${mods.join('+')}` : ''} ${pts.map((p) => `(${p})`).join('->')}${col}${opts.length ? ` [${opts.join(' ')}]` : ''}${o.midKeys?.length ? ` pressing ${o.midKeys.join(', ')} mid-stroke` : ''}${o.cancel ? ' + Esc before release' : ''}`;
 }
 
@@ -726,6 +737,16 @@ const OPS = {
       }
       default: throw new Error(`proposal op ${o.kind}`);
     }
+  },
+  special(o) {
+    const [x, y] = toPt(o.at);
+    const why = layerProblem(ed.currentLayer());
+    if (!why) putSpecial(ed, x, y, o.key, o.value);
+    return `special value ${o.key} = ${o.value === undefined ? 'taken off' : JSON.stringify(o.value)} at (${x},${y})${why ? ` (refused: ${why})` : ''}`;
+  },
+  opacity(o) {
+    const res = applyOpacity(ed, { alpha: o.alpha });
+    return `Transparency… ${o.alpha ?? 'solid or empty'}${res.problem ? ` (refused: ${res.problem})` : `: ${res.changed} pixels of ${res.what}`}`;
   },
   play(o) {
     A.play();
@@ -1221,19 +1242,20 @@ def pt(rng, spill=0.12):
 
 def gen_stroke(rng, tool):
     o = {'op': 'stroke', 'tool': tool, 'via': 'key' if rng.random() < 0.3 else 'run'}
-    count = {'pencil': rng.randint(1, 6), 'eraser': rng.randint(1, 5), 'shade': rng.randint(1, 4), 'fill': 1,
+    count = {'pencil': rng.randint(1, 6), 'eraser': rng.randint(1, 5), 'shade': rng.randint(1, 4), 'opacity': rng.randint(1, 4), 'fill': 1,
              'eyedropper': 1, 'wand': 1, 'lasso': rng.randint(3, 7), 'move': rng.randint(2, 4)}.get(tool, 2)
     o['pts'] = [pt(rng)]
     for _ in range(count - 1):  # mostly short hops so strokes look like strokes
         x, y = o['pts'][-1]
         o['pts'].append([round(min(1.1, max(-0.1, x + rng.uniform(-0.4, 0.4))), 3),
                          round(min(1.1, max(-0.1, y + rng.uniform(-0.4, 0.4))), 3)])
-    if tool in ('pencil', 'eraser', 'line', 'rect', 'ellipse', 'fill', 'shade', 'eyedropper'):
+    if tool in ('pencil', 'eraser', 'line', 'rect', 'ellipse', 'fill', 'shade', 'opacity', 'eyedropper'):
+        o['alpha'] = rng.choice([255, 255, 255, 153, 26])
         o['button'] = 2 if rng.random() < 0.2 else 0
         o['color'] = rng.randrange(256)
         o['color2'] = -1 if rng.random() < 0.5 else rng.randrange(256)
     opts = {}
-    if tool in ('pencil', 'eraser', 'line', 'shade'):
+    if tool in ('pencil', 'eraser', 'line', 'shade', 'opacity'):
         opts['size'] = rng.choice([1, 1, 1, 2, 3, 5])
         opts['shape'] = rng.choice(['square', 'round'])
     if tool in ('rect', 'ellipse'):
@@ -1284,9 +1306,16 @@ def gen_proposal_op(rng):
 def gen_op(rng, kind, real_share=0.0):
     if rng.random() < 0.07:
         return gen_proposal_op(rng)
+    if rng.random() < 0.05:
+        o = {'op': 'special', 'at': [f3(rng, 0, 0.999), f3(rng, 0, 0.999)], 'key': rng.choice(['spark', 'door', 'n'])}
+        if rng.random() < 0.85:  # no value given: taken off
+            o['value'] = rng.choice([None, 'cellar', 2.5])
+        return o
+    if rng.random() < 0.02:
+        return {'op': 'opacity', 'alpha': rng.choice([None, 255, 128, 40])}
     w = rng.random() * 100
     if w < 24:
-        o = gen_stroke(rng, rng.choice(['pencil'] * 4 + ['eraser', 'line', 'rect', 'ellipse', 'fill', 'fill', 'shade', 'eyedropper']))
+        o = gen_stroke(rng, rng.choice(['pencil'] * 4 + ['eraser', 'line', 'rect', 'ellipse', 'fill', 'fill', 'shade', 'opacity', 'eyedropper']))
         if rng.random() < real_share and not o['cancel']:
             o['real'] = True
         return o

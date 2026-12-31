@@ -80,7 +80,7 @@ class RoundTripTest(StripCase):
                          [("Image", False, False, [0, 1]), ("Glow", True, True, [None, 0])])
         self.assertEqual(sprite.export, {"mode": "strip", "name": "bat", "dir": "art", "scene": False, "auto": True})
         # What the palette has not is told, never changed unasked.
-        self.assertEqual(answer["unlike"], {"remapped": 1, "colors": ["#010203"], "semi": 2})
+        self.assertEqual(answer["unlike"], {"remapped": 1, "colors": ["#010203"]})
         snapped = tq.from_json(self.project.open("art/bat@2.png", snap=True)["doc"])[0]
         self.assertEqual(tq.check(snapped, self.project.palette()), [])
 
@@ -98,6 +98,9 @@ class RoundTripTest(StripCase):
         sprite = tq.Sprite(1, 1, layers=[tq.Layer("Under", [0], [tq.Drawing(0, 0, 1, 1, bytes([0, 0, 200, 255]))]),
                                          tq.Layer("Over", [0], [tq.Drawing(0, 0, 1, 1, bytes([200, 0, 0, 51]))])])
         self.assertEqual(strips._strip(sprite, [0, 1]), bytes([40, 0, 160, 255]))  # doc.js `over`
+        # A color variant swaps the palette's colors, not the mix of two.
+        lut = {200 | 255 << 24: 100 << 8 | 255 << 24}
+        self.assertEqual(strips._strip(sprite, [0, 1], lut), bytes([0, 20, 160, 255]))
 
     def test_a_width_that_the_frames_do_not_divide_is_an_error(self):
         self.paint("art/bat@2.png", RED * 3)

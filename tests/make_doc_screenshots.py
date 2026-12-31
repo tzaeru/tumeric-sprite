@@ -34,9 +34,11 @@ the selector or state it could not reach (and leaves a screenshot of the page th
     compare.png           Compare with… the walker over the meadow, cropped to the canvas area
     variants.png          Sprite › Color variants… on a door with two variants, Scarlet's row picked
     rotate.png            Edit › Rotate by angle… on the door: what both methods make of it at 30°
+    transparency.png      the canvas with a glass flask and its soft shadow, the transparency view on
     room-overlay.png      (rooms) the room overlay on the meadow: what scenes/meadow.tscn holds, and the
                           stand-in player half behind the tree
     strips.png            (strips) the lantern opened from lantern@4.png, its glow in the timeline and the preview
+    specials.png          (strips) the lantern's special values: the pixel at the tip of its flame open
     moods.png             (rooms) Sprite › Moods… on a den with a Light layer, the mood night picked
     readme-editor.png     for the README: the whole window with the meadow open, every layer in the timeline
     readme-everything.png (rooms) for the README: the meadow with its room overlay on, a color variant
@@ -75,6 +77,7 @@ CABIN = 'sprites/cabin-01.tqsprite'  # one picture: save-as-dialog, the start pa
 BANDS = 'sprites/bands.tqsprite'  # the fill in propose.png runs on this
 BANDS_HOLE = (34, 15, 28, 24)  # x, y, w, h
 DOOR = 'sprites/door.tqsprite'  # two color variants: variants.png, rotate.png
+FLASK = 'sprites/flask.tqsprite'  # half-transparent glass: transparency.png
 DEN = 'sprites/den.tqsprite'  # a small room with a Light layer: moods.png
 ROOM_SCENE = 'scenes/meadow.tscn'  # the room scene that uses the meadow, in the rooms project
 WIDTH, HEIGHT = 1440, 900
@@ -100,10 +103,17 @@ ROOM_SETTINGS = {
     'moods': {'dir': 'moods', 'fade_ms': 800, 'hint': 'The game shows it in a room whose mood is “{name}”.'},
 }
 
-# The strips project's: as in the documentation's example, with a speed for the lantern.
+# The strips project's: as in the documentation's example, with a speed for the lantern and the special
+# values that specials.png shows.
 STRIP_SETTINGS = {
     'sprites_dir': 'assets/sprites', 'export_dir': 'assets/sprites', 'godot': False,
     'strips': {'fps': 8, 'speeds': {'lantern': 7}},
+    'specials': [
+        {'key': 'light', 'name': 'Light', 'value': 'number', 'color': '#ffd866', 'note': 'A light shines here, this many pixels far'},
+        {'key': 'sparks', 'name': 'Sparks', 'color': '#ff7eb6', 'note': 'Sparks fly from here'},
+        {'key': 'hand', 'name': 'Hand', 'color': '#7ad7f0', 'note': 'Where it is held'},
+        {'key': 'sound', 'name': 'Sound', 'value': ['creak', 'hiss'], 'note': 'What is heard in this frame'},
+    ],
 }
 LANTERN = 'assets/sprites/lantern@4.png'
 
@@ -427,6 +437,37 @@ def den_sprite():
         export={'mode': 'layers', 'name': 'den', 'dir': 'sprites/export', 'scene': True, 'auto': False})
 
 
+def flask_sprite():
+    """A 28x20 flask of half-transparent glass with a potion in it, on a layer over its soft shadow."""
+    W, H = 28, 20
+
+    def pixels(paint):
+        """paint(x, y) -> (palette index, opacity in percent) or None."""
+        clear = bytes(4)
+        found = (paint(x, y) for y in range(H) for x in range(W))
+        return tqsprite.Drawing(0, 0, W, H, b''.join(
+            clear if p is None else COLORS[p[0]][:3] + bytes([round(p[1] * 2.55)]) for p in found))
+
+    def shadow(x, y):
+        far = math.hypot((x - 13.5) / 11, (y - 16.5) / 2.6)
+        return None if far > 1 else (TWILIGHT + 4, 70 if far < 0.5 else 45 if far < 0.8 else 20)
+
+    def flask(x, y):
+        if 11 <= x <= 16 and 1 <= y < 3:
+            return (WOOD + 2, 100)  # the cork
+        neck = 3 <= y < 7 and 11 <= x <= 16
+        if not neck and not inside(x, y, 13.5, 11.5, 6, 5.5):
+            return None
+        if neck and x in (11, 16) or not neck and not inside(x, y, 13.5, 11.5, 5, 4.5):
+            return (SKY + 1, 100 if x < 13 else 80)  # the glass, seen from its side
+        if y >= 11:
+            return (GRASS + (1 if y == 11 else 2), 85)  # the potion
+        return (SKY + 1, 30)
+    return tqsprite.Sprite(W, H, frames=[100], layers=[
+        tqsprite.Layer('Shadow', [0], [pixels(shadow)]), tqsprite.Layer('Flask', [0], [pixels(flask)])],
+        export={'mode': 'sprite', 'name': 'flask', 'dir': 'sprites/export', 'auto': False})
+
+
 def lantern_sprite():
     """A 24x32 lantern in 4 frames: an iron frame around a flame that leans and flickers; the flame and
     the glass around it are on a Glow layer."""
@@ -513,7 +554,7 @@ def plain_project(project):
     """A Godot project with sprites and nothing else: no settings file, no palette of its own."""
     write(project, 'project.godot', PROJECT_GODOT)
     for rel, sprite in ((MEADOW, meadow_sprite()), (WALKER, walker_sprite()), (CABIN, cabin_sprite()),
-                        (BANDS, bands_sprite()), (DOOR, door_sprite())):
+                        (BANDS, bands_sprite()), (DOOR, door_sprite()), (FLASK, flask_sprite())):
         put(project, rel, sprite)
 
 
@@ -971,6 +1012,14 @@ def shot_rotate(b, path):
     close_dialogs(b)
 
 
+def shot_transparency(b, path):
+    open_file(b, FLASK)
+    run_action(b, 'view.transparency')
+    wait(b, 'window.__editor.transparency', what='the transparency view on')
+    settle(b)
+    capture(b, path, rect(b, '#canvas-area'))
+
+
 def room_overlay_on(b, x, y):
     """Open the meadow with its room overlay remembered on and the stand-in at (x, y)."""
     b.goto('index.html?nostart')
@@ -1009,6 +1058,29 @@ def shot_strips(b, path):
     b.key('Home')
     settle(b)
     capture(b, path)
+
+
+def shot_specials(b, path):
+    open_page(b, 'index.html?file=' + LANTERN, 'assets/sprites/lantern.tqsprite')
+    b.js('document.querySelector(".import-banner button")?.click()')
+    b.click_on('#timeline .tl-cell[data-l="0"][data-f="0"]')
+    b.key('s')
+
+    def give(x, y, key, value=None):
+        b.click(*to_client(b, x, y))
+        wait(b, 'return !!document.querySelector(".sv-pop")', what='the special values of a pixel')
+        b.click_on('.sv-chip[data-key="%s"]' % key)
+        if value is not None:
+            b.type_text(value)
+        b.js('document.activeElement?.dispatchEvent(new Event("change", {bubbles: true}))')
+    give(11, 2, 'hand')
+    b.key('Escape')
+    give(11, 12, 'light', '40')
+    b.click_on('.sv-chip[data-key="sparks"]')
+    b.js('document.activeElement?.blur()')
+    settle(b, popup=True)
+    capture(b, path, rect(b, '#canvas-area'))
+    b.key('Escape')
 
 
 def shot_readme_editor(b, path):
@@ -1069,9 +1141,11 @@ SHOTS = [
     ('compare', 'plain', shot_compare),
     ('variants', 'plain', shot_variants),
     ('rotate', 'plain', shot_rotate),
+    ('transparency', 'plain', shot_transparency),
     ('room-overlay', 'rooms', shot_room_overlay),
     ('moods', 'rooms', shot_moods),
     ('strips', 'strips', shot_strips),
+    ('specials', 'strips', shot_specials),
     ('readme-editor', 'plain', shot_readme_editor),
     ('readme-everything', 'rooms', shot_readme_everything),
 ]

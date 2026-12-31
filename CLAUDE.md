@@ -56,19 +56,28 @@ With the setting `strips` on, the game reads its sprites as PNG strips and the e
     bat@4.glow.png    the same size: the Glow layers, what shines by itself; only when something is drawn on them
     bat-red@4.png     a color variant (an @ is followed by the number of frames)
 
-- **Opening** a strip (`/api/open`, a link `/?file=art/bat@4.png`) gives its `.tqsprite` when it has one, else a sprite with its exact pixels. Off-palette or half-transparent ones are reported (`unlike`) and the page asks; so it does when the strip is not what its sprite makes (`strip.differs`). A strip of another frame count is found by its name.
+- **Opening** a strip (`/api/open`, a link `/?file=art/bat@4.png`) gives its `.tqsprite` when it has one, else a sprite with its exact pixels. Off-palette ones are reported (`unlike`) and the page asks; so it does when the strip is not what its sprite makes (`strip.differs`). A strip of another frame count is found by its name.
 - **Ownership** as above, with one difference: a target that is not this sprite's own, or was changed since, can be taken over once the user agrees. The export then writes nothing and lists `foreign`; `replace=1` (`export --replace`) writes and first copies each picture that goes into `replaced` in the recovery folder. A PNG that already shows the same pixels is left as it is, unasked. Files of another sprite that still exists are an error.
 - **One strip of a name**: other frame counts of it, and a glow with nothing in it any more, are deleted once the new files are there.
 
+## Transparency and special values
+
+- **Any pixel has its own alpha**; its color is still a palette color. Painting replaces a pixel, color and alpha both; colors mix only where layers overlap: `over`/`blendRect` in `doc.js` and `over` in `tqsprite.py`, which must agree to the last bit. What writes a mix back into a drawing (Merge down, merging a proposal) snaps it to the palette. A sprite of solid and empty pixels takes the same paths and gives the same bytes as before there were others.
+- **The transparency view** (`editor.transparency`, `view.js alphas()`) is a view and nothing else: red corners of strength 0.5 + 0.5 × (1 − alpha), none on a solid pixel.
+- **Special values** are what a pixel tells the game: a key, with a text or a number if it needs one. They are the `specials` of a drawing (never of its proposal), so linked frames share them, and a floating selection carries those of its pixels. `spritelib/specials.py` is the file's and the game's side, `web/js/specials.js` the model in the page, `ui/specials.js` and `tools/specials.js` what the user sees.
+- **In the game files**: an exported PNG has them in its text `Specials`, JSON `[{"x", "y", "key", "value"?}]` in pixels of that picture (a sheet's cells, a strip's frames), and `Hash` covers that text. A SpriteFrames has `metadata/specials`, `{animation: {frame: [{"key", "value"?, "x", "y"}]}}`, in pixels of the frame. The upper layer's wins where two have one key on a pixel. Those of Guide layers stay out, those of Glow layers are in the strip itself, never in the `.glow.png`. Opening a PNG reads them back. Without any, neither file has a trace of them.
+- **The kinds a project uses** are its setting `specials`; they only decide what the editor offers and what `check` says of a value. The page edits that one key of `tumeric-sprite.json` (`project.put_special`, `delete_special`) and leaves every other byte alone.
+
 ## Command line
 
-    python3 sprite_tool.py info sprites/lamp.tqsprite       # canvas, frames, layers and their drawings (and proposals), animations, outputs
+    python3 sprite_tool.py info sprites/lamp.tqsprite       # canvas, frames, layers and their drawings (proposals, half-transparent pixels, special values), animations, outputs
     python3 sprite_tool.py export sprites/*.tqsprite        # write the game files, as Save does; --replace: strips over PNGs it did not make
-    python3 sprite_tool.py check sprites/*.tqsprite         # format, off-palette or half-transparent pixels, unwritable export; exit 1 on problems
+    python3 sprite_tool.py check sprites/*.tqsprite         # format, off-palette pixels, special values the project does not define, unwritable export; exit 1 on problems
     python3 sprite_tool.py import sprites/lamp.aseprite     # .tqsprite next to it; --force replaces one
     python3 sprite_tool.py to-aseprite sprites/lamp.tqsprite -o /tmp/lamp.aseprite   # never over an existing file
+    python3 sprite_tool.py specials sprites/export/*.png    # the special values in PNGs as JSON, for a game that cannot read a PNG's texts
 
-`info` also reads `.aseprite` files. `--palette` overrides the project palette for `import`, `to-aseprite`, `check` and `info`. Paths are relative to the current folder. The project is `--project DIR`, else `$TUMERIC_SPRITE_PROJECT`, else the nearest folder above each file that holds `tumeric-sprite.json` or `project.godot`, else the current folder when the file is in it. `export` lists files edited in Godot and old outputs but does not look for scene problems.
+`info` also reads `.aseprite` files and PNGs. `--palette` overrides the project palette for `import`, `to-aseprite`, `check` and `info`. Paths are relative to the current folder. The project is `--project DIR`, else `$TUMERIC_SPRITE_PROJECT`, else the nearest folder above each file that holds `tumeric-sprite.json` or `project.godot`, else the current folder when the file is in it. `export` lists files edited in Godot and old outputs but does not look for scene problems.
 
 ## The `.tqsprite` format
 
@@ -81,7 +90,8 @@ JSON written only by the Python side (server and command line) in one canonical 
     layers[]          { name, visible, locked, export, front, reference, light?, glow?, opacity, proposal?, cels, drawings }   bottom layer first
       proposal        { visible, game }                   only for a layer with a proposal layer
       cels[]          one per frame: index into drawings, or null for nothing
-      drawings[]      { x, y, w, h, rgba, proposal? }     cropped image; rgba = base64 of zlib-compressed RGBA
+      drawings[]      { x, y, w, h, rgba, specials?, proposal? }   cropped image; rgba = base64 of zlib-compressed RGBA
+        specials[]    [x, y, key] or [x, y, key, value]   special values, in canvas pixels, sorted by y, x, key; only when there are some
         proposal      { x, y, w, h, rgba }                the drawing's proposal pixels, cropped the same way; only when there are some
     tags[]            { name, from, to, direction, loop, color? }   animations; frames counted from 0
     variants[]?       { name, map }                       color variants; map: {"57": 167}, palette index to palette index
@@ -98,7 +108,7 @@ How the keys map to the editor's names:
 - `variants` are color variants (*Sprite › Color variants…*): the same drawing with the palette colors of `map` swapped; a color it leaves out stays. The export writes each one's own files, `<name>@<variant>.png`, `.tres` and `.tscn` (a room: `<name>@<variant>/` and its scenes), beside the sprite's; the scene's root node is `<name>_<variant>`, as Godot allows no `@` in node names. Written only when there are some.
 - `mode` is `sprite` (Whole sprite), `layers` (Each layer separately) or `strip` (A strip). An empty `name` means the file name, and `scene` and `auto` are the two checkboxes. The editor writes the project's `export_dir` into every new sprite as its `dir`; a file without one gets `sprites/export`.
 
-Frames whose cels hold the same index are linked. Saving crops drawings and proposals to their pixels, drops unused drawings and empty proposals and numbers the rest by first use. Outside Guide layers (in a strip in its Glow layers too), pixels should be palette colors with alpha 0 or 255; `check` reports any that are not, in proposals only when they are in the game. Unknown keys are dropped with a warning, and a newer `version` is refused. Proposal pixels on a layer without a proposal layer give it one (not in the game), with a warning. Aseprite copies get each proposal layer as a layer of its own, `<layer> (proposal)`, right above its layer.
+Frames whose cels hold the same index are linked. Saving crops drawings and proposals to their pixels, drops unused drawings and empty proposals and numbers the rest by first use. Outside Guide layers (in a strip in its Glow layers too), pixels should be palette colors, at any alpha; `check` reports any that are not, in proposals only when they are in the game. Unknown keys are dropped with a warning, and a newer `version` is refused. Proposal pixels on a layer without a proposal layer give it one (not in the game), with a warning. Aseprite copies get each proposal layer as a layer of its own, `<layer> (proposal)`, right above its layer; special values are not in them.
 
 ## Code
 
@@ -110,7 +120,8 @@ Frames whose cels hold the same index are linked. Saving crops drawings and prop
                         strips (PNG strips and their glow: read as a sprite, export),
                         scenes (Used in Godot, old files, Add to room scene), overlay (a room scene's walkable area,
                         exits, entrances, NPCs and the player, in canvas pixels, for the room overlay), moods (a
-                        project's mood files: list, read, write keeping other keys, delete), aseprite, png,
+                        project's mood files: list, read, write keeping other keys, delete), specials (special
+                        values: rules, a PNG's text), aseprite, png,
                         gpl, images (PNG as sprite), tumeric-256.gpl (the bundled default palette)
     web/js/             ES modules, no build step
       project (the server's /api/project answer: settings and which optional features are on),
@@ -118,6 +129,7 @@ Frames whose cels hold the same index are linked. Saving crops drawings and prop
       rotate (turning pixels by any angle: 'smooth', the default, and 'shear', which keeps every pixel),
       moods (a mood's map by #rrggbb, the 4x4 light and dither-in rule), glow (the preview's light),
       proposal (proposal layers; writeProposal is the hook for generated pixels),
+      specials (special values of pixels),
       propose-fill (Propose fill's mask, sources and engine request): model and edit logic
       propose/          fill engines for Propose fill: the registry and contract (engine.js), runEngine
                         in a worker (run.js), the built-in patch synthesis (patch-engine.js)
@@ -125,7 +137,8 @@ Frames whose cels hold the same index are linked. Saving crops drawings and prop
       tools/            registry and pointer dispatch in index.js, one module per tool family
       ui/               top bar, toolbar, timeline*, panels, dialog-*, file-flow (save, open, recovery), godot-report,
                         reference (Compare with…), room-overlay, variants (Color variants…), moods (Moods…),
-                        color-map (the color-map editor both share)
+                        color-map (the color-map editor both share), specials (special values: a pixel's, the
+                        list, the project's), opacity-slider
     web/documentation/  the user docs; docs.js builds the key table from shortcuts.js
     tests/              backend unit tests, browser harness, e2e/ scenarios, make_doc_screenshots.py
 

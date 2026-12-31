@@ -1,15 +1,15 @@
 // Gradient: drag from where the primary color starts to where the secondary ends (the right
 // button swaps them). It paints the selection, or else the area a Fill click at the start would
 // fill (Contiguous and "Edges from all visible layers" as in Fill). Every pixel gets one of the
-// gradient's colors, never a blend: an ordered dither decides which, fixed to canvas
-// coordinates so gradients side by side line up. Ramp steps through the palette swatches
+// gradient's colors (at the opacity set for painting), never a blend: an ordered dither decides
+// which, fixed to canvas coordinates so gradients side by side line up. Where one of the two is
+// transparent, Fade steps through the other's opacity (soft shadows, glows). Ramp steps through the palette swatches
 // between the two colors when both are in one ramp. Linear runs along the drag; Radial has its
 // centre at the start and the drag as radius. Shift snaps the drag like the Line tool.
 
 import { registerTool, registerOption } from './index.js';
 import { fillRegion } from './fill.js';
-import { ERASE_PREVIEW } from './shapes.js';
-import { bbox, snapLine } from '../pixels.js';
+import { bbox, snapLine, withAlpha, VEIL } from '../pixels.js';
 import { plural } from '../util.js';
 
 // ---------- the gradient (gradientColor and rampRun exported for tests) ----------
@@ -64,6 +64,10 @@ export function rampRun(palette, a, b) {
   return Array.from({ length: Math.abs(j - i) + 1 }, (_, k) => palette.colors[i + d * k]);
 }
 
+// How a color fades out: itself at 100%, 87.5% ... 12.5% of its opacity, then nothing.
+export const FADE_STEPS = 8;
+export const fadeRun = (color) => Array.from({ length: FADE_STEPS + 1 }, (_, k) => withAlpha(color, Math.round((color >>> 24) * (1 - k / FADE_STEPS))));
+
 // ---------- options ----------
 registerOption('gradShape', {
   type: 'choice', label: 'Shape', default: 'linear',
@@ -89,6 +93,11 @@ registerOption('gradRamp', {
   disabledTitle: 'This palette has no ramps, so a gradient has only its two colors',
 });
 
+registerOption('gradFade', {
+  type: 'bool', label: 'Fade', default: false,
+  title: 'With one of the two colors transparent: fade the other out in steps of opacity (Dither None: even bands)',
+});
+
 // ---------- tool ----------
 const s = { active: false, from: null, colors: null, region: null, rect: null, ramp: null, wantsRamp: false };
 
@@ -104,7 +113,8 @@ function describe(g) {
   const dy = g.to.y - g.from.y;
   const what = g.shape === 'radial' ? `Radial gradient, radius ${Math.round(Math.hypot(dx, dy))}` : `Gradient ${dx}, ${dy}`;
   const dither = DITHERS.find((d) => d.value === g.dither)?.label ?? g.dither;
-  return `${what} · ${dither} · ${plural(g.colors.length, 'color')}`;
+  const colors = g.colors.length === FADE_STEPS + 1 && !g.colors.every((c) => c) ? 'fading out' : plural(g.colors.length, 'color');
+  return `${what} · ${dither} · ${colors}`;
 }
 
 const START_HINT = 'Drag from where the first color starts to where the second ends';
@@ -127,7 +137,7 @@ function preview(ctx, p) {
   }
   const buf = ctx.preview;
   const W = ctx.doc.width;
-  eachPixel(ctx, g, (x, y, c) => { buf[y * W + x] = c || ERASE_PREVIEW; });
+  eachPixel(ctx, g, (x, y, c) => { buf[y * W + x] = c || VEIL; });
   ctx.redraw(s.rect);
   ctx.status(describe(g));
 }
@@ -139,7 +149,7 @@ registerTool({
   hint: 'Drag from the primary color to the secondary · Paints the selection, or the area under the start · Shift: 0/45/90° and 2:1 slopes · Right button: colors swapped · Alt before pressing: pick color',
   altPick: true,
   liveModifiers: true,
-  options: ['gradShape', 'gradDither', 'gradRamp', 'contiguous', 'sampleMerged'],
+  options: ['gradShape', 'gradDither', 'gradRamp', 'gradFade', 'contiguous', 'sampleMerged'],
 
   down(ctx, p) {
     s.active = false;
@@ -158,7 +168,8 @@ registerTool({
     const [a, b] = ctx.button === 2 ? [ed.secondary, ed.primary] : [ed.primary, ed.secondary];
     s.wantsRamp = !!(ctx.opts.gradRamp && ctx.palette.ramps);
     s.ramp = s.wantsRamp ? rampRun(ctx.palette, a, b) : null;
-    s.colors = s.ramp ?? [a, b];
+    s.colors = (s.ramp ?? [a, b]).map((c) => withAlpha(c, ed.paintAlpha));
+    if (ctx.opts.gradFade && !a !== !b) s.colors = a ? fadeRun(s.colors[0]) : fadeRun(s.colors[1]).reverse();
     s.from = { x: p.x, y: p.y };
     s.active = true;
     preview(ctx, p);

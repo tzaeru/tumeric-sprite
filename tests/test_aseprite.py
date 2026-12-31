@@ -116,8 +116,8 @@ class ReadSyntheticTest(unittest.TestCase):
             cel_chunk(0, 0, 0, 5, 1, b"".join(bytes(p) for p in px)),
         ])])
         sprite, warnings = aseprite.read(data, TEST_PALETTE)
-        self.assertEqual(pixels_of(sprite, 0, 0), [RED, RED, CLEAR, CLEAR, WHITE])
-        self.assertTrue(warning_with(warnings, "2 semi-transparent pixel(s)"), warnings)
+        self.assertEqual(pixels_of(sprite, 0, 0), [RED, RED, CLEAR, bytes([0, 0, 0, 100]), bytes([255, 255, 255, 200])])
+        self.assertTrue(warning_with(warnings, "2 half-transparent pixel(s) were kept"), warnings)
         self.assertTrue(warning_with(warnings, "1 pixel(s) in 1 color(s)", "#fa0505 -> Red"), warnings)
         data = ase_file(4, 1, 16, [(100, [
             layer_chunk("A"),
@@ -497,17 +497,17 @@ def u32(data):
 
 
 def snap_to_palette(rgba, palette):
-    """What read() should make of an image Aseprite rendered: alpha cut at 128, colors exact or nearest."""
+    """What read() should make of an image Aseprite rendered: its alpha, colors exact or nearest."""
     exact = palette.index_of()
     values = u32(rgba)
     table = {}
     for v in set(values):
-        if v >> 24 < 128:
+        if not v >> 24:
             table[v] = 0
             continue
         rgb = (v & 255, v >> 8 & 255, v >> 16 & 255)
         r, g, b = rgb if rgb in exact else palette.colors[palette.nearest(*rgb)]
-        table[v] = r | g << 8 | b << 16 | 0xFF000000
+        table[v] = r | g << 8 | b << 16 | v & 0xFF000000
     out = array("I", map(table.__getitem__, values))
     if sys.byteorder == "big":
         out.byteswap()

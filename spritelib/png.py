@@ -12,6 +12,9 @@ def _chunk(kind, data):
     return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
 
+HASHED_TEXT = ("Specials",)  # text chunks that are content too (specials.py): image_hash covers them
+
+
 def encode_rgba(width, height, rgba, text=None, hash_key=None):
     """PNG bytes for raw RGBA rows. `text` adds tEXt chunks (latin-1 keys and values); `hash_key` one
     more that holds image_hash() of the result."""
@@ -26,7 +29,7 @@ def encode_rgba(width, height, rgba, text=None, hash_key=None):
     idat = zlib.compress(bytes(raw), 9)
     text = dict(text or {})
     if hash_key:
-        text[hash_key] = _image_hash(ihdr, [idat])
+        text[hash_key] = _image_hash(ihdr, [idat], text)
     out = [SIGNATURE, _chunk(b"IHDR", ihdr)]
     for key, value in text.items():
         out.append(_chunk(b"tEXt", key.encode("latin-1") + b"\0" + str(value).encode("latin-1", "replace")))
@@ -35,17 +38,22 @@ def encode_rgba(width, height, rgba, text=None, hash_key=None):
     return b"".join(out)
 
 
-def _image_hash(ihdr, idat):
+def _image_hash(ihdr, idat, text):
     h = hashlib.sha1(ihdr)
     for body in idat:
         h.update(body)
+    for key in HASHED_TEXT:  # a PNG without them has the hash it always had
+        if key in text:
+            h.update(f"{key}\0{text[key]}".encode("latin-1", "replace"))
     return h.hexdigest()[:16]
 
 
 def image_hash(data):
-    """A short hash of the IHDR and IDAT chunks: it changes with the image but not with text chunks."""
+    """A short hash of the IHDR and IDAT chunks (and the HASHED_TEXT): it changes with the image but not
+    with other text chunks."""
     chunks = list(_chunks(data))
-    return _image_hash(b"".join(b for k, b in chunks if k == b"IHDR"), [b for k, b in chunks if k == b"IDAT"])
+    return _image_hash(b"".join(b for k, b in chunks if k == b"IHDR"), [b for k, b in chunks if k == b"IDAT"],
+                       read_text(data))
 
 
 def _chunks(data):

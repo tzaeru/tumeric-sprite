@@ -326,16 +326,16 @@ class CompositeTest(unittest.TestCase):
         # By default what the export draws: hidden layers too, but not export=False or reference layers.
         self.assertEqual(pixels(tqsprite.frame_image(sprite, 0)), [RED, WHITE, RED])
         self.assertEqual(pixels(tqsprite.frame_image(sprite, 1)), [RED, RED, BLACK])
-        # Given layers, in that order; any visible pixel replaces the one below.
+        # Given layers, in that order; a half-transparent pixel lets the one below through.
         self.assertEqual(pixels(tqsprite.frame_image(sprite, 0, [2, 0])), [RED, RED, RED])
         self.assertEqual(pixels(tqsprite.frame_image(sprite, 0, [0, 2])), [BLACK, RED, RED])
-        self.assertEqual(pixels(tqsprite.frame_image(sprite, 0, [0, 3])), [RED, RED, bytes([7, 7, 7, 100])])
+        self.assertEqual(pixels(tqsprite.frame_image(sprite, 0, [0, 3])), [RED, RED, bytes([158, 3, 3, 255])])
         self.assertEqual(tqsprite.frame_image(sprite, 0, []), bytes(12))
 
     def test_check(self):
         sprite = sprite_of(
             Layer("A", [0], [Drawing(0, 0, 3, 1, bytes([1, 2, 3, 255]) * 2 + bytes([4, 5, 6, 255]))]),
-            Layer("B", [0], [Drawing(0, 0, 2, 1, bytes([255, 0, 0, 128]) + RED)]),
+            Layer("B", [0], [Drawing(0, 0, 3, 1, bytes([255, 0, 0, 128]) + RED + bytes([7, 7, 7, 5]))]),
             Layer("Clean", [0], [Drawing(0, 0, 3, 1, RED + bytes([9, 9, 9, 0]) + WHITE)]),  # alpha 0: no color
             Layer("Photo", [0], [Drawing(0, 0, 1, 1, bytes([1, 2, 3, 77]))], reference=True),
             Layer("Sketch", [0], [Drawing(0, 0, 1, 1, bytes([1, 2, 3, 255]))], export=False),
@@ -343,7 +343,7 @@ class CompositeTest(unittest.TestCase):
             Layer("Empty", [0], [Drawing()]))
         self.assertEqual(tqsprite.check(sprite, PALETTE), [
             "layer 'A' drawing 0: 2 color(s) not in the palette (#010203, #040506)",
-            "layer 'B' drawing 0: 1 semi-transparent color(s)",
+            "layer 'B' drawing 0: 1 color(s) not in the palette (#070707)",  # however faint
             "layer 'Unused' drawing 0: 1 color(s) not in the palette (#010101)",
         ])
 
@@ -481,16 +481,14 @@ class ProposalTest(unittest.TestCase):
 
     def test_check(self):
         off = bytes([1, 2, 3, 255])
-        semi = bytes([255, 0, 0, 128])
         sprite = sprite_of(
-            Layer("In", [0], [Drawing(0, 0, 1, 1, RED, proposal=Drawing(0, 0, 2, 1, off + semi))],
+            Layer("In", [0], [Drawing(0, 0, 1, 1, RED, proposal=Drawing(0, 0, 2, 1, off + RED))],
                   proposal={"visible": False, "game": True}),
             Layer("Out", [0], [Drawing(0, 0, 1, 1, RED, proposal=Drawing(0, 0, 1, 1, off))],
                   proposal={"visible": True, "game": False}),
             Layer("Guide", [0], [Drawing(0, 0, 1, 1, RED, proposal=Drawing(0, 0, 1, 1, off))],
                   proposal={"visible": True, "game": True}, export=False))
         self.assertEqual(tqsprite.check(sprite, PALETTE), [
-            "layer 'In' drawing 0 proposal: 1 semi-transparent color(s)",
             "layer 'In' drawing 0 proposal: 1 color(s) not in the palette (#010203)",
         ])
 

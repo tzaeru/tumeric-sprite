@@ -7,6 +7,8 @@ uses. Standard library only. The editor itself: python3 server.py
     python3 sprite_tool.py to-aseprite sprites/hero.tqsprite -o /tmp/hero.aseprite
     python3 sprite_tool.py check sprites/*.tqsprite
     python3 sprite_tool.py info sprites/hero.aseprite
+    python3 sprite_tool.py info sprites/export/hero.png       # what the PNG says about its pixels
+    python3 sprite_tool.py specials sprites/export/*.png > specials.json
 
 Paths are relative to the current folder. The project (for res:// paths, the palette and the
 settings in tumeric-sprite.json) is --project, else $TUMERIC_SPRITE_PROJECT, else the nearest folder
@@ -14,10 +16,11 @@ above each file that holds project.godot or tumeric-sprite.json, else the curren
 file is in it. The user documentation is web/documentation/; the file format is in CLAUDE.md.
 """
 import argparse
+import json
 import os
 import sys
 
-from spritelib import aseprite, godot, gpl, project, scenes, strips, tqsprite
+from spritelib import aseprite, godot, gpl, images, png, project, scenes, specials, strips, tqsprite
 
 _warned = set()  # projects whose settings warnings were printed
 
@@ -198,8 +201,9 @@ def cmd_check(args):
         try:
             sprite, warnings = load_sprite(path)
             problems += warnings
-            problems += tqsprite.check(sprite, load_palette(args, path, sprite.palette))
-            scenes.output_paths(sprite, path, project_root(args, path))
+            root = project_root(args, path)
+            problems += tqsprite.check(sprite, load_palette(args, path, sprite.palette), settings(root).specials)
+            scenes.output_paths(sprite, path, root)
         except (ToolError, godot.ExportError) as e:
             problems.append(str(e))
         if problems:
@@ -237,7 +241,59 @@ def proposal_line(layer, width):
     return f"{'+ proposal':<{width}}  {what}  [{', '.join(flags)}]"
 
 
+def special_text(key, value):
+    return key if value is None else f"{key} = {value}"
+
+
+def half_transparent_text(n):
+    return f"{n} half-transparent pixel{'s' if n != 1 else ''}" if n else "no half-transparent pixels"
+
+
+def read_png(path):
+    """(width, height, rgba, texts, special values, warnings) of a PNG."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        width, height, rgba = images.decode_png(data, path, 1 << 20)
+    except FileNotFoundError:
+        raise ToolError(f"{path}: no such file") from None
+    except tqsprite.SpriteError as e:
+        raise ToolError(str(e)) from None
+    text = png.read_text(data)
+    values, warnings = specials.from_png_text(text, width, height)
+    return width, height, rgba, text, values, warnings
+
+
+def png_info(path):
+    """The size, the sprite and the special values that a PNG tells of itself."""
+    width, height, rgba, text, values, warnings = read_png(path)
+    print(path)
+    print(f"  image       {width} x {height}, {half_transparent_text(tqsprite.half_transparent(rgba))}")
+    if text.get("Software") == godot.GENERATOR:
+        print(f"  exported    from {text.get('Source')}")
+    print(f"  specials    {len(values) or 'none'}")
+    print_list((f"{x}, {y}: {special_text(key, value)}" for x, y, key, value in values), "    ")
+    print_list((f"warning: {w}" for w in warnings), "  ")
+    return 0
+
+
+def cmd_specials(args):
+    found = {}
+
+    def one(path):
+        *_, values, warnings = read_png(path)
+        for w in warnings:
+            print(f"{path}: warning: {w}", file=sys.stderr)
+        if values:
+            found[path.replace(os.sep, "/")] = specials.to_objects(values)
+    status = for_each(args.files, one)
+    print(json.dumps(found, indent=1, ensure_ascii=False))
+    return status
+
+
 def cmd_info(args):
+    if args.file.lower().endswith(images.PNG_EXTENSIONS):
+        return png_info(args.file)
     imported = is_aseprite(args.file)
     sprite, warnings = read_aseprite(args, args.file) if imported else load_sprite(args.file)
     tqsprite.normalize(sprite)
@@ -261,6 +317,12 @@ def cmd_info(args):
               + (f"  [{', '.join(flags)}]" if flags else ""))
         if layer.proposal:
             print("    " + proposal_line(layer, width))
+        for i, d in enumerate(layer.drawings):
+            semi = tqsprite.half_transparent(d.rgba)
+            notes = [half_transparent_text(semi)] if semi else []
+            notes += [f"{special_text(key, value)} at {x}, {y}" for x, y, key, value in d.specials]
+            if notes:
+                print(f"    {'':<{width}}  {letters(i)}: {'; '.join(notes)}")
     print(f"  animations  {len(sprite.tags) or 'none (exports one animation called default)'}")
     for t in sprite.tags:
         frames = f"frame {t.from_ + 1}" if t.from_ == t.to else f"frames {t.from_ + 1}-{t.to + 1}"
@@ -326,17 +388,26 @@ def main(argv=None):
     p.set_defaults(func=cmd_to_aseprite)
 
     p = command("check", "validate sprites; exit status 1 on problems",
-                "Validate sprites: the file format, colors outside the palette or half-transparent pixels on "
-                "layers that are not guides (and in their proposals, when those are in the game), and whether "
-                "the export settings can be written. Exit status 1 when any sprite has problems.", parents=[pal])
+                "Validate sprites: the file format, colors outside the palette on layers that are not guides (and "
+                "in their proposals, when those are in the game), special values the project does not define, "
+                "and whether the export settings can be written. Exit status 1 when any sprite has problems.", parents=[pal])
     p.add_argument("files", nargs="+", metavar="file.tqsprite")
     p.set_defaults(func=cmd_check)
 
-    p = command("info", "describe a .tqsprite or .aseprite file",
+    p = command("info", "describe a .tqsprite, .aseprite or .png file",
                 "Describe a .tqsprite or .aseprite file: canvas, frames, layers with the drawing each frame "
-                "shows (and their proposal layers), animations and the game files an export writes.", parents=[pal])
-    p.add_argument("file", metavar="file", help=".tqsprite, .aseprite or .ase")
+                "shows (their proposal layers, half-transparent pixels and special values), animations and the "
+                "game files an export writes. Of a PNG: its size, the sprite it came from and its special values.",
+                parents=[pal])
+    p.add_argument("file", metavar="file", help=".tqsprite, .aseprite, .ase or .png")
     p.set_defaults(func=cmd_info)
+
+    p = command("specials", "print the special values of PNGs as JSON",
+                "Print the special values of exported PNGs as JSON, {file: [{x, y, key, value}, ...]}, for a game that "
+                "cannot read a PNG's texts. Files without any are left out. In a strip, x // the frame's "
+                "width is the frame.")
+    p.add_argument("files", nargs="+", metavar="file.png")
+    p.set_defaults(func=cmd_specials)
 
     args = ap.parse_args(argv)
     try:

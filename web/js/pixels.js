@@ -6,6 +6,30 @@
 
 export const rgba = (r, g, b, a = 255) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
 
+// ---------- transparency ----------
+// Any pixel may have any alpha: 0 is empty (always the value 0), 255 solid. People read it as an
+// opacity in percent, and only an empty pixel is 0 % and only a solid one 100 %.
+export const solid = (p) => (p | 0xff000000) >>> 0; // the color of a pixel that is not empty
+export const withAlpha = (p, a) => (p >>> 24 && a ? ((a << 24) | (p & 0xffffff)) >>> 0 : 0);
+export const isHalf = (p) => p >>> 24 !== 0 && p >>> 24 !== 255;
+export const percentOf = (a) => (a <= 0 ? 0 : a >= 255 ? 100 : Math.min(99, Math.max(1, Math.round(a / 2.55))));
+export const alphaOf = (percent) => (percent <= 0 ? 0 : Math.min(255, Math.max(1, Math.round(percent * 2.55))));
+
+// Whether any pixel of a w-wide buffer, in rect r (default: all of it), is neither empty nor solid.
+export function hasHalf(buf, w = buf.length, r = { x: 0, y: 0, w: buf.length, h: 1 }) {
+  for (let y = r.y; y < r.y + r.h; y++) for (let i = y * w + r.x, e = i + r.w; i < e; i++) if (isHalf(buf[i])) return true;
+  return false;
+}
+
+// A pixel with the colors of lut (Map of solid color -> solid color) swapped; it keeps its alpha.
+export function recolored(p, lut) {
+  const q = lut.get(solid(p));
+  return q === undefined || !(p >>> 24) ? p : ((p & 0xff000000) | (q & 0xffffff)) >>> 0;
+}
+
+// The light veil a tool preview shows where it would erase: never a color to paint.
+export const VEIL = rgba(255, 255, 254, 110);
+
 // ---------- rects ----------
 export function rectFromPoints(x0, y0, x1, y1) {
   const x = Math.min(x0, x1);
